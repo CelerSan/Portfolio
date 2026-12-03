@@ -15,6 +15,23 @@ export default {
   // paint : étagère + porte d'entrée. Idées : '#7d927b' sauge, '#8d979c' gris bleuté, '#e9e6df' blanc cassé, '#3e4a5a' bleu nuit.
   theme: { paint: '#7d927b', wall: '#d9dcd6' },
 
+  // ── Textes de l'interface ───────────────────────────────────────────────────────────────
+  // Français par défaut (liste complète dans format.js > UI). Ne mets ici que ce que tu veux changer.
+  // Exemple pour un site en anglais (décommente) :
+  // ui: {
+  //   lang: 'en', title: 'Portfolio', door: '← Slide the door', close: '✕ Close',
+  //   hint: { mouse: '← Click a book or a capsule', touch: '← Tap a book or a capsule' },
+  //   toDesk: '← Desk', toShelf: 'Shelf →',
+  //   terminal: {
+  //     touchHint: '(tap the screen to type)', notFound: 'command not found: {cmd} — type help',
+  //     projectsHint: '→ open <number> to open one', book: 'book', box: 'capsule',
+  //     opening: 'opening “{name}”…', openUsage: 'usage: open <number or name>', openNotFound: 'no such project: {arg} — type ls',
+  //     contact: 'opening the contact card…', noLink: '(link not set yet in content.js)', linkOpening: 'opening…',
+  //     desc: { help: 'list commands', projets: 'list projects', ouvrir: 'open a project: open 2 or open <name>',
+  //             contact: 'contact card', clear: 'clear the screen', exit: 'leave the terminal' },
+  //   },
+  // },
+
   // ── Livres « À propos » (rangée du haut) ───────────────────────────────────────────────
   // MODÈLE (même format que les gros projets ci-dessous) :
   //   { title: 'Titre', subtitle: 'Sous-titre', color: '#2f3b2c', pages: ['Texte de la page', { title: 'Titre', text: '…', image: 'img/x.png' }] },

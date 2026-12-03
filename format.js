@@ -46,15 +46,50 @@ export function box(b) {
  *   Raccourci lien : 'https://…' seul (ou 'mailto:…') = ouvre ce lien.
  */
 export function command(c) {
-  if (typeof c === 'string' && /^(https?:|mailto:)/.test(c)) return { out: 'ouverture…', url: c };
+  if (typeof c === 'string' && /^(https?:|mailto:)/.test(c)) return { url: c };
   if (typeof c === 'string' || Array.isArray(c)) return { out: c };
-  return { out: c.url ? 'ouverture…' : undefined, ...c, alias: [].concat(c.alias ?? []) };
+  return { ...c, alias: [].concat(c.alias ?? []) };
 }
+
+/** Textes de l'interface (français par défaut). content.ui ne remplace que ce qu'il précise.
+ *  {cmd}, {name}, {arg} sont remplacés par la commande tapée, le nom du projet, l'argument. */
+export const UI = {
+  lang: 'fr',
+  title: 'Portfolio',                                   // onglet du navigateur
+  door: '← Fais glisser la porte',
+  hint: { mouse: '← Clique un livre ou une capsule', touch: '← Touche un livre ou une capsule' },
+  close: '✕ Fermer',
+  toDesk: '← Bureau', toShelf: 'Étagère →',
+  terminal: {
+    touchHint: '(touche l’écran pour taper)',
+    notFound: 'commande introuvable : {cmd} — tape help',
+    projectsHint: '→ ouvrir <numéro> pour en ouvrir un',
+    book: 'livre', box: 'capsule',
+    opening: 'ouverture de « {name} »…',
+    openUsage: 'usage : ouvrir <numéro ou nom>',
+    openNotFound: 'projet introuvable : {arg} — tape projets',
+    contact: 'ouverture de la fiche de contact…',
+    noLink: '(lien pas encore renseigné dans content.js)',
+    linkOpening: 'ouverture…',
+    desc: {
+      help: 'liste des commandes', projets: 'liste des projets', ouvrir: 'ouvre un projet : ouvrir 2 ou ouvrir <nom>',
+      contact: 'fiche de contact', clear: "efface l'écran", exit: 'quitte le terminal',
+    },
+  },
+};
+const merge = (a, b) => {
+  const o = { ...a };
+  for (const [k, v] of Object.entries(b ?? {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && typeof a[k] === 'object' ? merge(a[k], v) : v;
+  return o;
+};
+/** Remplace {clé} dans un texte. */
+export const fill = (t, vars) => String(t).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 
 /** Tout le contenu. */
 export function normalize(c) {
   return {
     ...c,
+    ui: merge(UI, c.ui),
     about: (c.about ?? []).map(book),
     books: (c.books ?? []).map(book),
     boxes: (c.boxes ?? []).map(box),

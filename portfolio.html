@@ -82,9 +82,9 @@
   <div class="handle"></div><div class="tag"><span class="typed"></span></div></div><div class="rail"></div></div>
 <script>
   // Étiquette pendant le chargement (avant même que three.js soit chargé),
-  // puis l'invitation à faire glisser la porte quand la scène est prête (portfolio.js pose data-done).
+  // puis l'invitation à faire glisser la porte quand la scène est prête (portfolio.js pose data-done = content.ui.door).
   (() => { const el = document.querySelector('#door .typed'), dots = ['Un instant', 'Un instant.', 'Un instant..', 'Un instant...']; let i = 0;
-    const tick = () => { if (el.dataset.done) { el.textContent = '← Fais glisser la porte'; return; } el.textContent = dots[i++ % 4]; setTimeout(tick, 350); }; tick(); })();
+    const tick = () => { if (el.dataset.done) { el.textContent = el.dataset.done; return; } el.textContent = dots[i++ % 4]; setTimeout(tick, 350); }; tick(); })();
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="./portfolio.js"></script>

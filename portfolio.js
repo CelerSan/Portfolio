@@ -5,10 +5,13 @@ import { Box } from './box.js';
 import { tween, wrap, canvas, texture } from './util.js';
 import { PAL, shelfMaterial, buildRoom, buildLamp, buildVase, buildBookStack, buildTrailingPlant, buildEnvelope, buildDesk } from './decor.js';
 import rawContent from './content.js';
-import { normalize } from './format.js';
+import { normalize, fill } from './format.js';
 
 const $ = id => document.getElementById(id);
 const content = normalize(rawContent); // formats courts de content.js -> format complet (voir format.js)
+const T = content.ui, TT = T.terminal; // textes de l'interface (content.ui, français par défaut)
+document.title = T.title; document.documentElement.lang = T.lang;
+$('close').textContent = T.close; $('close').setAttribute('aria-label', T.close.replace(/^\W+/, ''));
 await Promise.all(['48px Caveat', '700 48px Caveat', '48px "Special Elite"'].map(f => document.fonts.load(f).catch(() => {})));
 
 // Deux canvas : l'arrière-plan (flouté en CSS pendant un focus) et l'objet au premier plan (calque 1).
@@ -383,7 +386,7 @@ $('viewBtn').onclick = () => goView(view === 'shelf' ? 'desk' : 'shelf');
 function placeViewBtn() {
   const el = $('viewBtn'), on = mode === 'shelf' && !isWide() && !!content.pc;
   el.classList.toggle('on', on); if (!on) return;
-  el.textContent = view === 'shelf' ? '← Bureau' : 'Étagère →';
+  el.textContent = view === 'shelf' ? T.toDesk : T.toShelf;
   el.style.left = view === 'shelf' ? '16px' : ''; el.style.right = view === 'shelf' ? '' : '16px';
 }
 // Flèches de la rangée : posées sur les montants de l'étagère, à mi-hauteur des capsules.
@@ -418,8 +421,8 @@ function placePc() {
 let pcFrom = null, pcTyping = 0;
 const pcHistory = []; let pcHistPos = 0;
 const projectList = () => [
-  ...items.filter(it => it.kind === 'book' && content.books.includes(it.api.data)).map(it => ({ it, kind: 'livre', name: it.api.data.spine?.title ?? it.api.data.front?.title ?? 'Livre' })),
-  ...boxes.map(it => ({ it, kind: 'capsule', name: it.data.name ?? 'Capsule' })),
+  ...items.filter(it => it.kind === 'book' && content.books.includes(it.api.data)).map(it => ({ it, book: true, kind: TT.book, name: it.api.data.spine?.title ?? it.api.data.front?.title ?? 'Livre' })),
+  ...boxes.map(it => ({ it, book: false, kind: TT.box, name: it.data.name ?? 'Capsule' })),
 ];
 const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 /** Ferme le PC, revient à l'étagère (vue mobile) puis lance l'action. */
@@ -429,12 +432,12 @@ async function leavePcThen(fn) {
   fn();
 }
 const BUILTIN = {
-  help: { desc: 'liste des commandes' },
-  projets: { desc: 'liste des projets', alias: ['ls', 'projects'] },
-  ouvrir: { desc: 'ouvre un projet : ouvrir 2 ou ouvrir <nom>', alias: ['open'] },
-  contact: { desc: 'fiche de contact' },
-  clear: { desc: "efface l'écran", alias: ['cls'] },
-  exit: { desc: 'quitte le terminal', alias: ['quit', 'q'] },
+  help: { desc: TT.desc.help },
+  projets: { desc: TT.desc.projets, alias: ['ls', 'projects'] },
+  ouvrir: { desc: TT.desc.ouvrir, alias: ['open'] },
+  contact: { desc: TT.desc.contact },
+  clear: { desc: TT.desc.clear, alias: ['cls'] },
+  exit: { desc: TT.desc.exit, alias: ['quit', 'q'] },
 };
 function pcCommands(c) {
   const all = { ...BUILTIN };
@@ -451,7 +454,7 @@ function runCommand(c, input, print) {
   const [name, ...args] = input.trim().split(/\s+/), arg = args.join(' ');
   if (!name) return;
   const [key, cmd] = findCommand(c, name);
-  if (!key) return print(`commande introuvable : ${name} — tape help`, 'err');
+  if (!key) return print(fill(TT.notFound, { cmd: name }), 'err');
   if (key === 'help') {
     const all = pcCommands(c), w = Math.max(...Object.keys(all).map(k => k.length)) + 2;
     for (const [k, v] of Object.entries(all)) print(k.padEnd(w) + (v.desc ?? ''), 'res');
@@ -459,20 +462,20 @@ function runCommand(c, input, print) {
   }
   if (key === 'projets') {
     projectList().forEach((p, i) => print(`${String(i + 1).padStart(2)}  ${p.name}  (${p.kind})`, 'res'));
-    return print('→ ouvrir <numéro> pour en ouvrir un', 'dim');
+    return print(TT.projectsHint, 'dim');
   }
   if (key === 'ouvrir') {
     const list = projectList(), i = /^\d+$/.test(arg) ? +arg - 1 : list.findIndex(p => norm(p.name).includes(norm(arg)) && arg);
     const p = list[i];
-    if (!p) return print(arg ? `projet introuvable : ${arg} — tape projets` : 'usage : ouvrir <numéro ou nom>', 'err');
-    print(`ouverture de « ${p.name} »…`, 'res');
-    return setTimeout(() => leavePcThen(() => p.kind === 'livre' ? openBook(p.it) : openBox(p.it)), 400);
+    if (!p) return print(arg ? fill(TT.openNotFound, { arg }) : TT.openUsage, 'err');
+    print(fill(TT.opening, { name: p.name }), 'res');
+    return setTimeout(() => leavePcThen(() => p.book ? openBook(p.it) : openBox(p.it)), 400);
   }
-  if (key === 'contact') { print('ouverture de la fiche de contact…', 'res'); return setTimeout(() => leavePcThen(() => openContact(content.contact)), 400); }
+  if (key === 'contact') { print(TT.contact, 'res'); return setTimeout(() => leavePcThen(() => openContact(content.contact)), 400); }
   if (key === 'clear') return $('pc').querySelector('.out').replaceChildren();
   if (key === 'exit') return closePc();
-  for (const o of [].concat(cmd.out ?? [])) print(o, 'res');
-  if (cmd.url === '#') print('(lien pas encore renseigné dans content.js)', 'dim');
+  for (const o of [].concat(cmd.out ?? (cmd.url ? TT.linkOpening : []))) print(o, 'res');
+  if (cmd.url === '#') print(TT.noLink, 'dim');
   else if (cmd.url) window.open(cmd.url, '_blank', 'noopener');
 }
 async function typePc(c) {
@@ -487,7 +490,7 @@ async function typePc(c) {
     await pause(150); runCommand(c, line, print); await pause(220);
   }
   if (my !== pcTyping) return;
-  if (touch) print('(touche l’écran pour taper)', 'dim');
+  if (touch) print(TT.touchHint, 'dim');
   // ligne de saisie
   const row = print('', 'cmd input-row'); row.dataset.prompt = prompt;
   const inp = document.createElement('input');
@@ -598,7 +601,7 @@ async function intro() {
     f();
   });
   setX(0);
-  door.querySelector('.typed').dataset.done = '1';
+  door.querySelector('.typed').dataset.done = T.door; // le script de la page l'affiche à la place de « Un instant »
   door.focus({ preventScroll: true });
   await new Promise(opened => {
     let drag = null, idle;
@@ -632,7 +635,7 @@ async function intro() {
 }
 // Indice manuscrit près des livres : disparaît dès qu'on ouvre quelque chose.
 const touch = matchMedia('(hover: none)').matches;
-$('hint').textContent = '← ' + (touch ? 'Touche' : 'Clique') + ' un livre ou une capsule';
+$('hint').textContent = touch ? T.hint.touch : T.hint.mouse;
 let hintShown = false;
 function placeHint() {
   const el = $('hint'), on = mode === 'shelf' && !hintShown && !auto;
