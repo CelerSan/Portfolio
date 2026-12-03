@@ -53,8 +53,15 @@
     font-family:'Courier New',ui-monospace,monospace;line-height:1.45}
   #pc.on{display:block}
   #pc .cmd::before{content:attr(data-prompt);color:#9cbf8a}
-  #pc .res{color:#c9a273;margin-bottom:.35em;white-space:pre-wrap}
+  #pc .res{color:#c9a273;white-space:pre-wrap}
+  #pc .cmd{margin-top:.35em}
   #pc .links a{color:#7fa6c9}
+  #pc .dim{color:#7d8794}
+  #pc .err{color:#d98a7e}
+  #pc .res{white-space:pre-wrap}
+  #pc .input-row{display:flex}
+  #pc .input-row::before{flex:none}
+  #pc input{flex:1;min-width:0;margin:0;padding:0;border:0;outline:0;background:transparent;color:inherit;font:inherit;caret-color:#9cbf8a}
   #pc .caret::after{content:'▌';animation:blink 1s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
   /* Indice manuscrit, disparaît à la première ouverture */

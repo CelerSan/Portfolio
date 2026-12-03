@@ -411,21 +411,108 @@ function placePc() {
   const r = screenRectPx();
   Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(isWide() ? 10 : 12, r.h / 19) + 'px' });
 }
+// Terminal : quelques commandes se tapent seules à l'ouverture (pc.boot), puis le visiteur tape les siennes.
+// Commandes intégrées : help, projets, ouvrir, contact, clear, exit ; les autres viennent de content.pc.commands.
 let pcFrom = null, pcTyping = 0;
+const pcHistory = []; let pcHistPos = 0;
+const projectList = () => [
+  ...items.filter(it => it.kind === 'book' && content.books.includes(it.api.data)).map(it => ({ it, kind: 'livre', name: it.api.data.spine?.title ?? it.api.data.front?.title ?? 'Livre' })),
+  ...boxes.map(it => ({ it, kind: 'capsule', name: it.data.name ?? 'Capsule' })),
+];
+const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+/** Ferme le PC, revient à l'étagère (vue mobile) puis lance l'action. */
+async function leavePcThen(fn) {
+  await closePc();
+  if (!isWide() && view !== 'shelf') await goView('shelf');
+  fn();
+}
+const BUILTIN = {
+  help: { desc: 'liste des commandes' },
+  projets: { desc: 'liste des projets', alias: ['ls', 'projects'] },
+  ouvrir: { desc: 'ouvre un projet : ouvrir 2 ou ouvrir <nom>', alias: ['open'] },
+  contact: { desc: 'fiche de contact' },
+  clear: { desc: "efface l'écran", alias: ['cls'] },
+  exit: { desc: 'quitte le terminal', alias: ['quit', 'q'] },
+};
+function pcCommands(c) {
+  const all = { ...BUILTIN };
+  for (const [k, v] of Object.entries(c.commands ?? {})) all[k] = typeof v === 'string' || Array.isArray(v) ? { out: v } : v;
+  return all;
+}
+function findCommand(c, name) {
+  const all = pcCommands(c), n = norm(name);
+  for (const [k, v] of Object.entries(all)) if (norm(k) === n || (v.alias ?? []).some(a => norm(a) === n)) return [k, v];
+  return [null, null];
+}
+/** Exécute une ligne tapée ; print(texte, classe) écrit dans le terminal. */
+function runCommand(c, input, print) {
+  const [name, ...args] = input.trim().split(/\s+/), arg = args.join(' ');
+  if (!name) return;
+  const [key, cmd] = findCommand(c, name);
+  if (!key) return print(`commande introuvable : ${name} — tape help`, 'err');
+  if (key === 'help') {
+    const all = pcCommands(c), w = Math.max(...Object.keys(all).map(k => k.length)) + 2;
+    for (const [k, v] of Object.entries(all)) print(k.padEnd(w) + (v.desc ?? ''), 'res');
+    return;
+  }
+  if (key === 'projets') {
+    projectList().forEach((p, i) => print(`${String(i + 1).padStart(2)}  ${p.name}  (${p.kind})`, 'res'));
+    return print('→ ouvrir <numéro> pour en ouvrir un', 'dim');
+  }
+  if (key === 'ouvrir') {
+    const list = projectList(), i = /^\d+$/.test(arg) ? +arg - 1 : list.findIndex(p => norm(p.name).includes(norm(arg)) && arg);
+    const p = list[i];
+    if (!p) return print(arg ? `projet introuvable : ${arg} — tape projets` : 'usage : ouvrir <numéro ou nom>', 'err');
+    print(`ouverture de « ${p.name} »…`, 'res');
+    return setTimeout(() => leavePcThen(() => p.kind === 'livre' ? openBook(p.it) : openBox(p.it)), 400);
+  }
+  if (key === 'contact') { print('ouverture de la fiche de contact…', 'res'); return setTimeout(() => leavePcThen(() => openContact(content.contact)), 400); }
+  if (key === 'clear') return $('pc').querySelector('.out').replaceChildren();
+  if (key === 'exit') return closePc();
+  for (const o of [].concat(cmd.out ?? [])) print(o, 'res');
+  if (cmd.url && cmd.url !== '#') window.open(cmd.url, '_blank', 'noopener');
+}
 async function typePc(c) {
-  const out = $('pc').querySelector('.out'), my = ++pcTyping; out.replaceChildren();
-  const line = (cls, txt = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; out.append(d); return d; };
+  const el = $('pc'), out = el.querySelector('.out'), my = ++pcTyping, prompt = (c.prompt ?? '$') + ' ';
+  out.replaceChildren();
+  const print = (txt = '', cls = 'res') => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; out.append(d); el.scrollTop = el.scrollHeight; return d; };
   const pause = ms => new Promise(r => setTimeout(r, reduceMotion ? 0 : ms));
-  for (const l of c.lines ?? []) {
-    const p = line('cmd'); p.dataset.prompt = (c.prompt ?? '$') + ' ';
-    for (const ch of l.cmd) { if (my !== pcTyping) return; p.textContent += ch; await pause(35); }
-    await pause(180); if (l.out) for (const o of [].concat(l.out)) line('res', o);
-    await pause(250);
+  // démarrage : commandes tapées toutes seules
+  for (const line of c.boot ?? []) {
+    const p = print('', 'cmd'); p.dataset.prompt = prompt;
+    for (const ch of line) { if (my !== pcTyping) return; p.textContent += ch; await pause(35); }
+    await pause(150); runCommand(c, line, print); await pause(220);
   }
   if (my !== pcTyping) return;
-  const links = line('links');
-  for (const l of c.links ?? []) { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '[' + l.label + ']'; links.append(a, ' '); }
-  line('cmd caret').dataset.prompt = (c.prompt ?? '$') + ' ';
+  if (touch) print('(touche l’écran pour taper)', 'dim');
+  // ligne de saisie
+  const row = print('', 'cmd input-row'); row.dataset.prompt = prompt;
+  const inp = document.createElement('input');
+  Object.assign(inp, { type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'send' });
+  inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('aria-label', 'Commande');
+  row.append(inp); if (!touch) inp.focus({ preventScroll: true });
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation(); // les flèches et Échap tapées ici ne pilotent pas la scène…
+    if (e.key === 'Escape') { inp.blur(); return closePc(); } // …sauf Échap, qui ferme
+    if (e.key === 'Enter') {
+      const v = inp.value; inp.value = '';
+      const echo = document.createElement('div'); echo.className = 'cmd'; echo.dataset.prompt = prompt; echo.textContent = v;
+      out.insertBefore(echo, row);
+      if (v.trim()) { pcHistory.push(v); pcHistPos = pcHistory.length; }
+      runCommand(c, v, (txt, cls) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; out.insertBefore(d, row); });
+      el.scrollTop = el.scrollHeight;
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault(); if (!pcHistory.length) return;
+      pcHistPos = Math.max(0, Math.min(pcHistory.length, pcHistPos + (e.key === 'ArrowUp' ? -1 : 1)));
+      inp.value = pcHistory[pcHistPos] ?? '';
+    } else if (e.key === 'Tab') { // complétion du nom de commande
+      e.preventDefault(); const v = norm(inp.value);
+      const hits = Object.keys(pcCommands(c)).filter(k => norm(k).startsWith(v));
+      if (hits.length === 1) inp.value = hits[0] + ' ';
+      else if (hits.length > 1) { const d = document.createElement('div'); d.className = 'dim'; d.textContent = hits.join('  '); out.insertBefore(d, row); el.scrollTop = el.scrollHeight; }
+    }
+  });
+  el.onclick = e => { if (!e.target.closest('a') && !getSelection().toString()) inp.focus({ preventScroll: true }); };
 }
 async function openPc(c) {
   mode = 'busy'; camHeld = true; hintShown = true;

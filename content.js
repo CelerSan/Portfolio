@@ -12,16 +12,21 @@ export default {
     title: 'Me contacter', subtitle: 'Réponse sous 48 h', text: 'Une idée, une mission, une question ? Écris-moi.',
     links: [{ label: 'ton.email@exemple.fr', url: 'mailto:ton.email@exemple.fr' }, { label: 'LinkedIn', url: '#' }, { label: 'Télécharger mon CV', url: '#' }],
   },
-  // PC sur le bureau : un clic zoome sur l'écran, qui tape ces commandes puis affiche les liens.
+  // PC sur le bureau : un clic zoome sur l'écran, qui devient un vrai terminal.
+  // boot : commandes tapées toutes seules à l'ouverture. Ensuite le visiteur tape ce qu'il veut.
+  // Commandes déjà prévues : help, projets, ouvrir <n°|nom>, contact, clear, exit.
+  // commands : tes commandes à toi. Une réponse simple : nom: 'texte' (ou ['ligne 1', 'ligne 2']).
+  // Version complète : nom: { desc: 'affiché dans help', out: 'réponse', url: 'lien ouvert dans un onglet', alias: ['autre-nom'] }
   pc: {
     prompt: 'toi@portfolio:~$',
-    lines: [
-      { cmd: 'whoami', out: 'Ton Nom — ton métier en une ligne.' },
-      { cmd: 'ls competences/', out: 'three.js  Blender  React  Godot' },
-      { cmd: 'cat dispo.txt', out: 'Ouvert aux missions et aux collaborations.' },
-      { cmd: 'open liens' },
-    ],
-    links: [{ label: 'GitHub', url: '#' }, { label: 'CV', url: '#' }, { label: 'Email', url: 'mailto:ton.email@exemple.fr' }],
+    boot: ['whoami', 'help'],
+    commands: {
+      whoami: { desc: 'qui je suis', out: 'Ton Nom — ton métier en une ligne.' },
+      competences: { desc: 'ce que je sais faire', out: 'three.js  Blender  React  Godot', alias: ['skills'] },
+      dispo: { desc: 'mes disponibilités', out: 'Ouvert aux missions et aux collaborations.' },
+      github: { desc: 'ouvre mon GitHub', out: 'ouverture de GitHub…', url: '#' },
+      cv: { desc: 'ouvre mon CV', out: 'ouverture du CV…', url: '#' },
+    },
   },
   about: [
     { color: '#2f3b2c', scale: 0.95, front: { title: 'À propos', text: 'Moi & ce portfolio' }, spine: { title: 'À propos' }, back: {},
