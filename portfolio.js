@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Book } from './book.js';
 import { Box } from './box.js';
 import { tween, wrap, canvas, texture } from './util.js';
-import { oakTexture, shelfMaterial, buildRoom, buildLamp, buildVase, buildBookStack, buildTrailingPlant, buildEnvelope, buildPlant } from './decor.js';
+import { PAL, shelfMaterial, buildRoom, buildLamp, buildVase, buildBookStack, buildTrailingPlant, buildEnvelope, buildDesk } from './decor.js';
 import content from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -16,13 +16,13 @@ const theme = { paint: '#7d927b', wall: '#d9dcd6', ...content.theme };
 document.documentElement.style.setProperty('--paint', theme.paint); // même peinture pour la porte de l'intro
 bgR.setClearColor(theme.wall); fgR.setClearColor(0, 0);
 // Ombres douces de la lumière du jour, seulement à l'arrière-plan (le premier plan n'affiche que l'objet ouvert).
-bgR.shadowMap.enabled = true; bgR.shadowMap.type = THREE.PCFSoftShadowMap;
+bgR.shadowMap.enabled = true; bgR.shadowMap.type = THREE.PCFShadowMap; // ombres nettes (style low-poly)
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
 // Ambiance : pièce claire. Lumière du jour qui entre par une fenêtre à gauche (ombres douces) + ciel diffus.
 const hemi = new THREE.HemisphereLight('#f4f6ff', '#b8a68e', 1.7), sun = new THREE.DirectionalLight('#fff4e4', 2.4);
 sun.position.set(-9, 13, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.shadow.radius = 5;
-Object.assign(sun.shadow.camera, { left: -10, right: 12, top: 14, bottom: -4, near: 1, far: 40 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -16, right: 12, top: 14, bottom: -6, near: 1, far: 45 });
 hemi.layers.enableAll(); sun.layers.enableAll(); scene.add(hemi, sun, sun.target);
 // Lumière de lecture : n'éclaire que le calque 1 (livre ouvert, tirage), pas la pièce tamisée derrière.
 const reading = new THREE.DirectionalLight('#fff3df', 0.35); reading.position.set(3, 8, 20); reading.layers.set(1); scene.add(reading);
@@ -30,7 +30,7 @@ const reading = new THREE.DirectionalLight('#fff3df', 0.35); reading.position.se
 const shelf = (await new GLTFLoader().loadAsync('./shelf.glb')).scene;
 scene.add(shelf);
 // Étagère et portes peintes, plateaux en chêne (le GLB n'a qu'un matériau gris uni, « Material »).
-const shelfMat = shelfMaterial(oakTexture(), { paint: theme.paint });
+const shelfMat = shelfMaterial({ paint: theme.paint });
 shelf.traverse(n => { if (n.isMesh && n.material.name === 'Material') n.material = shelfMat; });
 const node = n => shelf.getObjectByName(n);
 const items = [];
@@ -117,22 +117,25 @@ const TOP_Y = box3.max.y; // dessus de l'étagère
 { const add = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); return o; };
   // Dessus : plante retombante à gauche, vase boule à droite
   add(buildTrailingPlant(), box3.min.x + 0.9, TOP_Y, 0.1);
-  add(buildVase({ color: '#e9e4da', shape: 'round', h: 0.85 }), box3.max.x - 1.1, TOP_Y, 0.1);
+  add(buildVase({ color: PAL.cream, shape: 'round', h: 0.85 }), box3.max.x - 1.1, TOP_Y, 0.1);
   // Case du haut : après le livre « À propos » et la lettre, un vase haut et une coupe
   const slotA = node('Slot_About'), xa = left(slotA) + slotA.userData.width;
-  add(buildVase({ color: '#cfc6b8', shape: 'tall', h: 1.15 }), xa - 1.0, slotA.position.y, 0.2);
-  add(buildVase({ color: '#f0ede6', shape: 'bowl', h: 0.35 }), xa - 2.0, slotA.position.y, 0.35);
+  add(buildVase({ color: PAL.stone, shape: 'tall', h: 1.15 }), xa - 1.0, slotA.position.y, 0.2);
+  add(buildVase({ color: PAL.white, shape: 'bowl', h: 0.35 }), xa - 2.0, slotA.position.y, 0.35);
   // Case des livres : pile de livres couchés au bout, petite boule dessus
   const slotB = node('Slot_Books'), stack = add(buildBookStack(), left(slotB) + slotB.userData.width - 0.72, slotB.position.y, 0.3, 0.05);
-  add(buildVase({ color: '#3f4446', shape: 'round', h: 0.4 }), stack.position.x + 0.1, slotB.position.y + stack.userData.height, 0.3);
+  add(buildVase({ color: PAL.graphite, shape: 'round', h: 0.4 }), stack.position.x + 0.1, slotB.position.y + stack.userData.height, 0.3);
   decorStop = stack.position.x - 0.62;
 }
-// Lettre (fiche de contact) dans la case du haut, à côté du livre « À propos » ; plante en pot au sol à gauche.
+// Lettre (fiche de contact) dans la case du haut, à côté du livre « À propos » ; bureau avec ordinateur à gauche.
 if (content.contact) {
   const slotA = node('Slot_About'), env = buildEnvelope(content.contact.label ?? 'Contact');
   place(env, 'contact', content.contact, new THREE.Vector3(left(slotA) + 1.35, slotA.position.y, 0.35)).obj.rotation.y = -0.18;
 }
-{ const plant = buildPlant(); plant.position.set(box3.min.x - 1.5, box3.min.y, 1.4); scene.add(plant); }
+const desk = buildDesk(), deskSize = desk.userData.size;
+desk.position.set(box3.min.x - 0.7 - deskSize.w / 2, box3.min.y, box3.min.z + deskSize.d / 2); scene.add(desk);
+// Cadre de la caméra en paysage : étagère + bureau (en portrait, l'étagère seule).
+const wideBox = box3.clone().expandByObject(desk), wideSize = wideBox.getSize(new THREE.Vector3()), wideCenter = wideBox.getCenter(new THREE.Vector3());
 // Tout ce qui est à l'étagère ou posé dessus projette et reçoit des ombres.
 for (const root of [shelf, ...items.map(it => it.obj)]) root.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
 const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
@@ -144,7 +147,8 @@ function resize() {
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
   // légèrement en plongée, avec un peu de marge : on voit le parquet devant l'étagère
   // +1 en hauteur : les objets posés sur le dessus restent dans le cadre
-  rest.pos.set(center.x, center.y + 1.3, size.z / 2 + fitDist(size.x, size.y + 1) * 1.12); rest.look.set(center.x, center.y + 0.1, center.z);
+  const wide = cam.aspect > 1.15, cx = wide ? wideCenter.x : center.x, w = wide ? wideSize.x + 1.5 : size.x;
+  rest.pos.set(cx, center.y + 1.3, size.z / 2 + fitDist(w, size.y + 1) * 1.12); rest.look.set(cx, center.y + 0.1, center.z);
   if (!introRunning) { cam.position.copy(rest.pos); cam.lookAt(rest.look); }
 }
 addEventListener('resize', resize); resize();
@@ -325,7 +329,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 addEventListener('pointerup', e => {
-  if (introRunning) return skipIntro();
+  if (introRunning) return; // la porte gère ses propres gestes
   if (!down || e.target.closest?.('.ui')) return;
   const dx = e.clientX - down[0], dy = e.clientY - down[1];
   // Balayage horizontal sur la rangée des capsules (tactile ou souris) : fait défiler.
@@ -388,34 +392,62 @@ function renderLoop() {
   });
 }
 
-// ---- Entrée : une porte coulissante (de la même peinture que l'étagère) couvre la page pendant le
-// chargement, puis glisse vers la gauche ; la caméra avance d'un pas dans la pièce. Clic ou touche : on passe.
+// ---- Entrée : une porte coulissante (de la même peinture que l'étagère) couvre la page. Le visiteur la fait
+// glisser vers la gauche (souris ou doigt) ; la caméra avance dans la pièce au même rythme que la porte.
+// Un tap, Entrée ou une flèche l'ouvrent aussi ; si personne n'y touche, elle bouge un peu pour montrer qu'elle glisse.
 const auto = new URLSearchParams(location.search).get('auto'); // tests : pas d'intro
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let introSkip = null;
 function skipIntro() { introSkip?.(); }
 async function intro() {
-  const door = $('door');
-  if (auto || reduceMotion) { door.classList.add(auto ? 'gone' : 'fade'); return; }
-  introRunning = true; mode = 'intro'; $('skip').classList.add('on');
-  const start = rest.pos.clone().add(new THREE.Vector3(0, -0.4, 3.5)), look = new THREE.Vector3();
-  const pose = t => { cam.position.lerpVectors(start, rest.pos, t); look.copy(rest.look); cam.lookAt(look); };
-  pose(0);
-  let skipped = false;
-  introSkip = () => { skipped = true; door.classList.add('gone'); };
-  door.querySelector('.typed').dataset.done = '1'; // le script de la page écrit « Bienvenue »
-  await new Promise(r => setTimeout(r, 650));
-  if (!skipped) door.classList.add('open');
-  const t0 = performance.now(), D = 2400;
-  await new Promise(done => {
-    const step = () => {
-      const t = skipped ? 1 : Math.min(1, (performance.now() - t0) / D), e = 1 - Math.pow(1 - t, 3);
-      pose(e); t < 1 ? requestAnimationFrame(step) : done();
+  const door = $('door'), panel = door.querySelector('.panel');
+  if (auto) { door.classList.add('gone'); return; }
+  introRunning = true; mode = 'intro';
+  const start = rest.pos.clone().add(new THREE.Vector3(0, -0.4, 3.5));
+  const pose = t => { cam.position.lerpVectors(start, rest.pos, t); cam.lookAt(rest.look); };
+  let x = 0, token = 0; // x : décalage de la porte en px (≤ 0)
+  const setX = v => { x = v; panel.style.transform = `translateX(${v}px)`; pose(Math.min(1, -v / innerWidth)); };
+  const animTo = (to, ms) => new Promise(done => {
+    const my = ++token, from = x, t0 = performance.now();
+    const f = () => {
+      if (my !== token) return done(false); // interrompue (le visiteur a repris la porte)
+      const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3);
+      setX(from + (to - from) * e); t < 1 ? requestAnimationFrame(f) : done(true);
     };
-    step();
+    f();
+  });
+  setX(0);
+  door.querySelector('.typed').dataset.done = '1';
+  door.focus({ preventScroll: true });
+  await new Promise(opened => {
+    let drag = null, idle;
+    const nudge = async () => { if (await animTo(-Math.min(70, innerWidth * 0.08), 380)) await animTo(0, 520); };
+    const later = () => { clearTimeout(idle); if (!reduceMotion) idle = setTimeout(async () => { await nudge(); later(); }, 2600); };
+    const open = async () => {
+      clearTimeout(idle); introSkip = null; door.classList.add('open');
+      door.onpointerdown = door.onpointermove = door.onpointerup = door.onpointercancel = null;
+      if (await animTo(-innerWidth * 1.06, 500 + 600 * (1 + x / innerWidth))) opened();
+    };
+    introSkip = open;
+    door.onpointerdown = e => {
+      ++token; clearTimeout(idle); door.setPointerCapture(e.pointerId); door.classList.add('drag');
+      drag = { from: e.clientX, grab: e.clientX - x, last: e.clientX, t: performance.now(), v: 0 };
+    };
+    door.onpointermove = e => {
+      if (!drag) return; const now = performance.now();
+      drag.v = (e.clientX - drag.last) / Math.max(1, now - drag.t); drag.last = e.clientX; drag.t = now;
+      setX(Math.min(0, Math.max(-innerWidth, e.clientX - drag.grab)));
+    };
+    door.onpointerup = door.onpointercancel = e => {
+      if (!drag) return; const d = drag; drag = null; door.classList.remove('drag');
+      if (Math.abs(e.clientX - d.from) < 6) return open();                    // simple tap : la porte s'ouvre
+      if (-x > innerWidth * 0.3 || d.v < -0.5) return open();                 // assez tirée, ou lancée vers la gauche
+      animTo(0, 450); later();                                                // sinon elle se referme doucement
+    };
+    later();
   });
   cam.position.copy(rest.pos); cam.lookAt(rest.look); door.classList.add('gone');
-  introRunning = false; introSkip = null; mode = 'shelf'; $('skip').classList.remove('on');
+  introRunning = false; mode = 'shelf';
 }
 // Indice manuscrit près des livres : disparaît dès qu'on ouvre quelque chose.
 const touch = matchMedia('(hover: none)').matches;
@@ -432,7 +464,6 @@ function placeHint() {
   el.style.maxWidth = Math.max(90, stop - x) + 'px'; el.style.whiteSpace = stop - x < 260 ? 'normal' : 'nowrap';
   el.style.left = Math.min(x, innerWidth - el.offsetWidth - 8) + 'px'; el.style.top = y + 'px';
 }
-$('skip').onclick = skipIntro;
 // Le premier rendu est prêt : la porte s'ouvre.
 await new Promise(r => requestAnimationFrame(r));
 await intro();
