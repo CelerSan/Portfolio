@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Book } from './book.js';
+import { Box } from './box.js';
+import { tween, wrap, canvas, texture } from './util.js';
+import content from './content.js';
+
+const $ = id => document.getElementById(id);
+await Promise.all(['48px Caveat', '700 48px Caveat', '48px "Special Elite"'].map(f => document.fonts.load(f).catch(() => {})));
+
+// Deux canvas : l'arrière-plan (flouté en CSS pendant un focus) et l'objet au premier plan (calque 1).
+const bgR = new THREE.WebGLRenderer({ canvas: $('bg'), antialias: true });
+const fgR = new THREE.WebGLRenderer({ canvas: $('fg'), antialias: true, alpha: true });
+bgR.setClearColor('#2b2420'); fgR.setClearColor(0, 0);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+const hemi = new THREE.HemisphereLight('#fff6e8', '#6d5c4c', 1.9), sun = new THREE.DirectionalLight('#fff', 2.2);
+sun.position.set(4, 9, 12); hemi.layers.enableAll(); sun.layers.enableAll(); scene.add(hemi, sun);
+
+const shelf = (await new GLTFLoader().loadAsync('./shelf.glb')).scene;
+scene.add(shelf);
+const node = n => shelf.getObjectByName(n);
+const items = [];
+const place = (obj, kind, api, pos) => {
+  obj.position.copy(pos); scene.add(obj);
+  const it = { obj, kind, api, home: pos.clone(), lift: 0 };
+  obj.traverse(n => n.userData.item = it); items.push(it); return it;
+};
+const left = s => s.position.x - s.userData.width / 2;
+
+// Livres (gros projets) + À propos : debout, le dos face à nous.
+async function shelveBooks(list, slot, x0) {
+  let x = left(slot) + x0;
+  for (const d of list) {
+    const b = await Book.create(d), s = d.scale ?? 1;
+    b.object.scale.setScalar(s); x += 0.17 * s;
+    place(b.object, 'book', b, new THREE.Vector3(x, slot.position.y, 0.80));
+    x += 0.17 * s + 0.02;
+  }
+}
+await shelveBooks(content.about, node('Slot_About'), 0.35);
+await shelveBooks(content.books, node('Slot_Books'), 0.35);
+// Capsules (petits projets) : rangée défilante. Il en tient row.per dans la case (4 aujourd'hui) ;
+// au-delà, des flèches font glisser la rangée et les capsules rétrécissent en sortant par les côtés.
+const BOX_STEP = 1.3, BOX_W = 1.0, boxSlot = node('Slot_Boxes'), boxes = [];
+// Tests : ?capsules=9 remplit la rangée avec des copies numérotées des capsules existantes.
+const nTest = +new URLSearchParams(location.search).get('capsules') || 0;
+const boxList = nTest ? Array.from({ length: nTest }, (_, i) => ({ ...content.boxes[i % content.boxes.length], name: 'Capsule ' + (i + 1) })) : content.boxes;
+for (const d of boxList) {
+  const bx = await Box.create(d), it = place(bx.object, 'box', bx, new THREE.Vector3(0, boxSlot.position.y, 0.42));
+  bx.object.userData.box = bx; it.data = d; boxes.push(it);
+}
+const row = { per: Math.max(1, Math.floor((boxSlot.userData.width - 0.3 - BOX_W) / BOX_STEP) + 1), pos: 0, busy: false };
+row.max = Math.max(0, boxes.length - row.per);
+row.x0 = boxSlot.position.x - (Math.min(row.per, boxes.length) - 1) * BOX_STEP / 2; // rangée visible centrée
+/** pos = indice (décimal) de la première capsule visible. */
+function layoutBoxes(pos) {
+  row.pos = pos;
+  boxes.forEach((it, i) => {
+    const k = i - pos, out = Math.max(0, -k, k - (row.per - 1)), s = Math.max(0, 1 - out * 1.6); // hors fenêtre : rétrécit
+    it.home.x = it.obj.position.x = row.x0 + k * BOX_STEP;
+    it.obj.scale.setScalar(Math.max(s, 1e-3)); it.obj.visible = s > 0.01;
+  });
+}
+layoutBoxes(0);
+async function scrollBoxes(dir) {
+  const to = Math.min(row.max, Math.max(0, Math.round(row.pos) + dir));
+  if (mode !== 'shelf' || row.busy || to === row.pos) return;
+  row.busy = true; const from = row.pos;
+  await tween(450, t => layoutBoxes(from + (to - from) * t));
+  row.busy = false;
+}
+// Expériences : portes fermées + panneau
+{ const [c, g] = canvas(1024, 227), e = content.experience;
+  g.fillStyle = '#e9dfc8'; g.fillRect(0, 0, 1024, 227); g.strokeStyle = '#5a4630'; g.lineWidth = 8; g.strokeRect(14, 14, 996, 199);
+  g.fillStyle = '#3b2c1f'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = "700 120px Caveat, cursive"; g.fillText(e.title, 512, e.subtitle ? 95 : 113, 940);
+  if (e.subtitle) { g.font = '56px Caveat, cursive'; g.fillText(e.subtitle, 512, 175, 900); }
+  node('Shelf_Sign').traverse(n => { if (n.isMesh && n.material.name === 'Shelf_SignFace') { n.material.map = texture(c); n.material.color.set('#fff'); n.material.needsUpdate = true; } });
+  for (const d of ['Shelf_DoorL', 'Shelf_DoorR']) node(d).traverse(n => n.userData.item = { kind: 'doors' });
+  node('Shelf_Sign').traverse(n => n.userData.item = { kind: 'doors' }); // cliquer le panneau secoue aussi
+}
+// Portes à la taille de l'ouverture : dans le GLB elles s'arrêtaient à y = 2.07 alors que l'ouverture
+// commence à 1.83 (on voyait le plancher). Elles recouvrent maintenant le cadre de ~0.08 de chaque côté.
+// Pivots : charnière extérieure, bas de la porte. Ouverture mesurée : x -1.95..4.20, y 1.83..3.42, façade z = 0.847.
+const DOOR = { x0: -2.13, x1: 4.35, y0: 1.75, y1: 3.5, z: 0.90 }, DOOR_W = (DOOR.x1 - DOOR.x0) / 2;
+{ const L = node('Shelf_DoorL'), R = node('Shelf_DoorR'), sx = DOOR_W / 3.085, sy = (DOOR.y1 - DOOR.y0) / 1.337;
+  L.position.set(DOOR.x0, DOOR.y0, DOOR.z); R.position.set(DOOR.x1, DOOR.y0, DOOR.z);
+  for (const d of [L, R]) d.scale.set(sx, sy, 1);
+  const s = node('Shelf_Sign'); s.position.set((DOOR.x0 + DOOR.x1) / 2, (DOOR.y0 + DOOR.y1) / 2, DOOR.z + 0.085); // devant les portes
+}
+
+// Caméra : cadre toute l'étagère, quelle que soit la taille de l'écran.
+const box3 = new THREE.Box3().setFromObject(shelf), size = box3.getSize(new THREE.Vector3()), center = box3.getCenter(new THREE.Vector3());
+const TAN = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+const viewH = d => 2 * d * TAN, viewW = d => viewH(d) * cam.aspect;
+const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
+function resize() {
+  for (const r of [bgR, fgR]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
+  cam.aspect = innerWidth / innerHeight;
+  cam.position.set(center.x, center.y, size.z / 2 + fitDist(size.x, size.y) * 1.06); cam.lookAt(center); cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const setLayer = (o, n) => o.traverse(c => c.layers.set(n));
+const focus = (o, on) => { $('bg').classList.toggle('blur', on); setLayer(o, on ? 1 : 0); };
+const ui = (nav, close) => { $('nav').classList.toggle('on', nav); $('close').classList.toggle('on', close); };
+let mode = 'shelf', current = null;
+
+// ---- Livre : arrive vers nous, la couverture s'ouvre, lecture page par page
+// Une page fait 1.15 de large (le dos est à x = 0). Sur écran étroit, on n'en montre qu'une à la fois.
+const PAGE = 0.575;
+const onePage = () => cam.aspect < 1;
+let side = 0, paging = false; // page visible en mode une page : 0 gauche, 1 droite
+async function openBook(it) {
+  mode = 'busy'; current = it; side = 0; const o = it.obj, b = it.api, s = o.scale.x;
+  focus(o, true);
+  const one = onePage(), off = one ? PAGE * s : 0; // décalage du dos pour centrer la page gauche
+  const d = one ? fitDist(2 * PAGE * s * 1.08, 1.6 * s * 1.25) : fitDist(2.5 * s * 1.15, 1.6 * s * 1.35);
+  const cx = cam.position.x, top = cam.position.y - 0.8 * s, z = cam.position.z - d;
+  const p0 = o.position.clone(), r0 = o.rotation.y, rx0 = o.rotation.x; // rx0 : bascule du survol, remise à plat
+  await tween(900, t => { o.position.lerpVectors(p0, new THREE.Vector3(cx - PAGE * s, top, z), t); o.rotation.y = r0 + (-Math.PI / 2 - r0) * t; o.rotation.x = rx0 * (1 - t); });
+  await b.open(t => { o.rotation.y = -Math.PI / 2 * (1 + t); o.position.x = cx - PAGE * s * (1 - t) + off * t; });
+  mode = 'book'; ui(true, true);
+}
+/** Mode une page : fait glisser le livre pour montrer la page gauche (0) ou droite (1). */
+function showSide(to) {
+  const o = current.obj, x0 = o.position.x, x1 = cam.position.x + PAGE * o.scale.x * (to ? -1 : 1);
+  side = to; return tween(450, t => { o.position.x = x0 + (x1 - x0) * t; });
+}
+async function turn(dir) {
+  if (mode !== 'book' || paging) return;
+  const b = current.api;
+  if (!onePage()) return dir > 0 ? b.next() : b.prev();
+  paging = true;
+  try {
+    const hasRight = b.spread * 2 + 1 < (b.data.pages?.length ?? 0);
+    if (dir > 0 && side === 0 && hasRight) await showSide(1);
+    else if (dir < 0 && side === 1) await showSide(0);
+    else {
+      const s0 = b.spread; await (dir > 0 ? b.next() : b.prev());
+      if (b.spread !== s0) await showSide(dir > 0 ? 0 : 1);
+    }
+  } finally { paging = false; }
+}
+async function closeBook() {
+  const it = current, o = it.obj, b = it.api, s = o.scale.x, cx = cam.position.x, off = o.position.x - cx;
+  mode = 'busy'; ui(false, false);
+  await b.close(t => { o.rotation.y = -Math.PI / 2 * (1 + t); o.position.x = cx - PAGE * s * (1 - t) + off * t; });
+  $('bg').classList.remove('blur');
+  const p0 = o.position.clone(), r0 = o.rotation.y;
+  await tween(800, t => { o.position.lerpVectors(p0, it.home, t); o.rotation.y = r0 * (1 - t); });
+  it.lift = 0; o.rotation.x = 0; // revient droit, sans sursaut du survol
+  setLayer(o, 0); mode = 'shelf'; current = null;
+}
+
+// ---- Capsule : le couvercle s'envole, un tirage sort et vient vers nous, une fiche flotte à côté
+let printFrom = null;
+const PRINT = { w: 0.8, h: 0.973 }; // tirage du GLB : origine en bas au centre
+const GAP = 24, TOP = 72;           // marges en px ; TOP laisse la place au bouton Fermer
+const sideBySide = () => cam.aspect > 1;
+const cardWidth = () => Math.min(340, innerWidth * 0.42);
+async function openBox(it) {
+  mode = 'busy'; current = it; const box = it.obj.userData.box;
+  await box.open();
+  const p = box.print; printFrom = { parent: p.parent, m: p.matrixWorld.clone() };
+  scene.attach(p); focus(p, true);
+  let target;
+  if (sideBySide()) {
+    // Paysage : tirage + fiche centrés ensemble, la taille du tirage s'adapte à la place laissée par la fiche.
+    const W = innerWidth, H = innerHeight, cw = cardWidth();
+    const k = Math.min((W - cw - 3 * GAP) / PRINT.w, Math.min(H * 0.62, H - 2 * TOP) / PRINT.h); // pixels par unité
+    const d = H / (k * viewH(1)), pxX = (W - (PRINT.w * k + GAP + cw)) / 2 + PRINT.w * k / 2;
+    target = new THREE.Vector3(cam.position.x + (pxX - W / 2) / k, cam.position.y - PRINT.h / 2, cam.position.z - d);
+  } else {
+    const d = fitDist(PRINT.w * 1.2, PRINT.h / 0.45);
+    target = new THREE.Vector3(cam.position.x, cam.position.y - PRINT.h / 2 + viewH(d) * 0.18, cam.position.z - d);
+  }
+  const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.035));
+  const p0 = p.position.clone(), q0 = p.quaternion.clone();
+  await tween(900, t => { p.position.lerpVectors(p0, target, t); p.quaternion.slerpQuaternions(q0, q1, t); });
+  showCard(it.data.card ?? {}, p);
+  mode = 'box'; ui(false, true);
+}
+async function closeBox() {
+  const it = current, box = it.obj.userData.box, p = box.print;
+  mode = 'busy'; ui(false, false); hideCard(); $('bg').classList.remove('blur');
+  const p0 = p.position.clone(), q0 = p.quaternion.clone(), p1 = new THREE.Vector3(), q1 = new THREE.Quaternion();
+  printFrom.m.decompose(p1, q1, new THREE.Vector3());
+  await tween(800, t => { p.position.lerpVectors(p0, p1, t); p.quaternion.slerpQuaternions(q0, q1, t); });
+  printFrom.parent.attach(p); setLayer(p, 0);
+  await box.close();
+  mode = 'shelf'; current = null;
+}
+let cardAnchor = null;
+function showCard(c, anchor) {
+  const el = $('card').firstElementChild; el.replaceChildren();
+  const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; el.append(e); return e; };
+  add('h2', c.title ?? ''); if (c.subtitle) add('div', c.subtitle, 'sub'); if (c.text) add('p', c.text);
+  if (c.tags?.length) { const t = add('div', '', 'tags'); for (const s of c.tags) { const e = document.createElement('span'); e.textContent = s; t.append(e); } }
+  for (const l of c.links ?? []) { const a = add('a', '→ ' + l.label); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; }
+  cardAnchor = anchor; $('card').classList.add('on');
+}
+function hideCard() { $('card').classList.remove('on'); cardAnchor = null; }
+function placeCard() {
+  if (!cardAnchor) return;
+  const el = $('card'), wide = sideBySide();
+  el.style.width = wide ? cardWidth() + 'px' : '';
+  // Ancre : milieu du bord droit du tirage (paysage) ou son bord bas (portrait).
+  const v = cardAnchor.localToWorld(new THREE.Vector3(wide ? PRINT.w / 2 : 0, wide ? PRINT.h / 2 : -0.06, 0)).project(cam);
+  const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, h = el.offsetHeight;
+  const clampTop = t => Math.max(TOP, Math.min(t, innerHeight - h - 16));
+  if (wide) { el.style.left = Math.min(x + GAP, innerWidth - el.offsetWidth - 16) + 'px'; el.style.top = clampTop(y - h / 2) + 'px'; }
+  else { el.style.left = (innerWidth - el.offsetWidth) / 2 + 'px'; el.style.top = clampTop(y + 12) + 'px'; }
+}
+
+// ---- Portes des expériences : verrouillées, elles tremblent un peu
+// Le panneau est scotché sur les deux portes : il avance avec leurs bords centraux et se balance un peu.
+const sign = node('Shelf_Sign'), signHome = { z: sign.position.z, rz: sign.rotation.z };
+let rattling = false;
+async function rattle() {
+  if (rattling) return; rattling = true;
+  const L = node('Shelf_DoorL'), R = node('Shelf_DoorR');
+  await tween(800, (_, t) => {
+    const k = 1 - t, a = Math.abs(Math.sin(t * Math.PI * 6) * 0.04 * k);
+    L.rotation.y = -a; R.rotation.y = a;
+    sign.position.z = signHome.z + DOOR_W * Math.sin(a);
+    sign.rotation.z = signHome.rz + Math.sin(t * Math.PI * 9) * 0.035 * k;
+    sign.rotation.x = -Math.sin(t * Math.PI * 7) * 0.05 * k;
+  });
+  sign.position.z = signHome.z; sign.rotation.set(0, 0, signHome.rz); rattling = false;
+}
+
+// ---- Entrées
+const ray = new THREE.Raycaster(); ray.layers.enableAll();
+const ptr = new THREE.Vector2();
+// Le raycaster touche aussi les objets masqués (ex. la feuille qui tourne, cachée dans chaque livre) : on les ignore.
+const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+/** Rectangle écran (px) des parties visibles d'un objet. */
+const corner = new THREE.Vector3(), bbox = new THREE.Box3();
+function screenRect(obj) {
+  bbox.makeEmpty(); obj.traverse(n => { if (n.isMesh && shown(n)) bbox.expandByObject(n); });
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    corner.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z).project(cam);
+    const x = (corner.x + 1) / 2 * innerWidth, y = (1 - corner.y) / 2 * innerHeight;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+// Un dos de livre ne fait que 12 à 25 px de large : zone cliquable élargie à BOOK_PX, au livre le plus proche.
+const BOOK_PX = 44;
+function nearestBook(x, y) {
+  let best = null, bestD = Infinity;
+  for (const it of items) {
+    if (it.kind !== 'book') continue;
+    const r = screenRect(it.obj), cx = (r.x0 + r.x1) / 2, d = Math.abs(x - cx);
+    if (y >= r.y0 && y <= r.y1 && d <= Math.max(BOOK_PX, r.x1 - r.x0) / 2 && d < bestD) { best = it; bestD = d; }
+  }
+  return best;
+}
+const pick = e => {
+  ptr.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ptr, cam);
+  // Premier objet VISIBLE touché : si c'est l'étagère, on ne sélectionne pas ce qui est caché derrière.
+  const first = ray.intersectObjects(scene.children, true).find(h => shown(h.object))?.object.userData.item;
+  return first ?? nearestBook(e.clientX, e.clientY);
+};
+let hover = null, down = null;
+addEventListener('pointermove', e => {
+  hover = mode === 'shelf' ? pick(e) : null;
+  document.body.style.cursor = hover || mode === 'book' ? 'pointer' : '';
+});
+addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+addEventListener('pointerup', e => {
+  if (!down || e.target.closest?.('.ui')) return;
+  const dx = e.clientX - down[0], dy = e.clientY - down[1];
+  // Balayage horizontal sur la rangée des capsules (tactile ou souris) : fait défiler.
+  if (mode === 'shelf' && Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy) && inBoxRow(down[1])) return scrollBoxes(dx < 0 ? 1 : -1);
+  if (Math.hypot(dx, dy) > 6) return;
+  act(mode === 'shelf' ? pick(e) : null, e.clientX);
+});
+// Flèches de la rangée : posées sur les montants de l'étagère, à mi-hauteur des capsules.
+const rowY = boxSlot.position.y + 0.55, rowEdge = boxSlot.userData.width / 2 + 0.17;
+const rowPt = new THREE.Vector3();
+const toScreen = (x, y, z) => { rowPt.set(x, y, z).project(cam); return [(rowPt.x + 1) / 2 * innerWidth, (1 - rowPt.y) / 2 * innerHeight]; };
+const inBoxRow = y => { const [, top] = toScreen(boxSlot.position.x, boxSlot.position.y + 1.4, 0.8), [, bot] = toScreen(boxSlot.position.x, boxSlot.position.y, 0.8); return y >= top && y <= bot; };
+function placeRowArrows() {
+  const show = mode === 'shelf' && row.max > 0;
+  for (const [id, side] of [['rowPrev', -1], ['rowNext', 1]]) {
+    const el = $(id); el.classList.toggle('on', show); if (!show) continue;
+    const [x, y] = toScreen(boxSlot.position.x + side * rowEdge, rowY, 0.95);
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.disabled = side < 0 ? row.pos <= 0 : row.pos >= row.max;
+  }
+}
+$('rowPrev').onclick = () => scrollBoxes(-1);
+$('rowNext').onclick = () => scrollBoxes(1);
+function act(it, x) {
+  if (mode === 'shelf' && it?.kind === 'book') return openBook(it);
+  if (mode === 'shelf' && it?.kind === 'box') return openBox(it);
+  if (mode === 'shelf' && it?.kind === 'doors') return rattle();
+  if (mode === 'book' && x != null) return turn(x > innerWidth / 2 ? 1 : -1);
+}
+const closeAll = () => mode === 'book' && !paging ? closeBook() : mode === 'box' ? closeBox() : null;
+$('close').onclick = closeAll;
+$('next').onclick = () => turn(1);
+$('prev').onclick = () => turn(-1);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeAll();
+  if (e.key === 'ArrowRight') mode === 'shelf' ? scrollBoxes(1) : turn(1);
+  if (e.key === 'ArrowLeft') mode === 'shelf' ? scrollBoxes(-1) : turn(-1);
+});
+
+renderLoop();
+function renderLoop() {
+  bgR.setAnimationLoop(() => {
+    for (const it of items) {
+      const want = mode === 'shelf' && hover === it ? 0.22 : 0;
+      if (it !== current) {
+        it.lift += (want - it.lift) * 0.2; it.obj.position.z = it.home.z + it.lift;
+        // Livre survolé : il bascule vers nous, comme quand on le tire par le haut (bien visible de face).
+        if (it.kind === 'book') it.obj.rotation.x = it.lift * 0.75;
+      }
+    }
+    placeCard(); placeRowArrows();
+    cam.layers.set(0); bgR.render(scene, cam);
+    cam.layers.set(1); fgR.render(scene, cam);
+  });
+}
+
+// Tests : ?auto=book:1:2 (livre n° 1, 2 pages tournées) ou ?auto=box:0
+const auto = new URLSearchParams(location.search).get('auto');
+if (auto) {
+  const [k, i, n] = auto.split(':'), list = items.filter(x => x.kind === k && (k !== 'book' || content.books.includes(x.api.data)));
+  const it = list[+i];
+  await (k === 'book' ? openBook(it) : openBox(it));
+  for (let j = 0; j < +(n ?? 0); j++) await (k === 'book' ? turn(1) : it.api.next());
+  console.log('auto done'); window.__done = true;
+}
