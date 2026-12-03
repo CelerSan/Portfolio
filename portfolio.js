@@ -50,8 +50,12 @@ async function shelveBooks(list, slot, x0) {
     place(b.object, 'book', b, new THREE.Vector3(x, slot.position.y, 0.80));
     x += 0.17 * s + 0.02;
   }
+  return x; // bord droit du dernier livre
 }
-await shelveBooks(content.about, node('Slot_About'), 0.35);
+// Tests : ?livres=5 remplit la rangée du haut avec des copies du livre « À propos ».
+const nAbout = +new URLSearchParams(location.search).get('livres') || 0;
+const aboutList = nAbout ? Array.from({ length: nAbout }, (_, i) => ({ ...content.about[i % content.about.length], spine: { title: 'Livre ' + (i + 1) } })) : content.about;
+const aboutEnd = await shelveBooks(aboutList, node('Slot_About'), 0.35);
 await shelveBooks(content.books, node('Slot_Books'), 0.35);
 // Capsules (petits projets) : rangée défilante. Il en tient row.per dans la case (4 aujourd'hui) ;
 // au-delà, des flèches font glisser la rangée et les capsules rétrécissent en sortant par les côtés.
@@ -112,16 +116,21 @@ const viewH = d => 2 * d * TAN, viewW = d => viewH(d) * cam.aspect;
 buildRoom(scene, box3, { wall: theme.wall });
 sun.target.position.copy(center);
 buildLamp(scene, new THREE.Vector3(box3.max.x + 1.6, box3.min.y, 1.6));
+// Lettre : juste après le dernier livre de la rangée du haut (largeur 1.2, légèrement tournée).
+const letterX = aboutEnd + 0.75, letterRight = letterX + 0.62;
 let decorStop = null; // x (monde) où commence la pile de livres : l'indice s'arrête avant
 const TOP_Y = box3.max.y; // dessus de l'étagère
 { const add = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); return o; };
   // Dessus : plante retombante à gauche, vase boule à droite
   add(buildTrailingPlant(), box3.min.x + 0.9, TOP_Y, 0.1);
   add(buildVase({ color: PAL.cream, shape: 'round', h: 0.85 }), box3.max.x - 1.1, TOP_Y, 0.1);
-  // Case du haut : après le livre « À propos » et la lettre, un vase haut et une coupe
-  const slotA = node('Slot_About'), xa = left(slotA) + slotA.userData.width;
-  add(buildVase({ color: PAL.stone, shape: 'tall', h: 1.15 }), xa - 1.0, slotA.position.y, 0.2);
-  add(buildVase({ color: PAL.white, shape: 'bowl', h: 0.35 }), xa - 2.0, slotA.position.y, 0.35);
+  // Case du haut, de gauche à droite : livres « about », la lettre juste après, puis la déco dans la place qui reste.
+  // Plus il y a de livres, moins il y a de déco : la coupe part d'abord, puis le vase.
+  const slotA = node('Slot_About'), xa = left(slotA) + slotA.userData.width, ya = slotA.position.y;
+  const free = xa - (content.contact ? letterRight : aboutEnd);
+  if (free > 0.8) add(buildVase({ color: PAL.stone, shape: 'tall', h: 1.15 }), xa - 0.55, ya, 0.2);
+  if (free > 1.7) add(buildVase({ color: PAL.white, shape: 'bowl', h: 0.35 }), xa - 0.55 - Math.min(1.1, (free - 0.8) / 2 + 0.3), ya, 0.35);
+  if (free < 0.1) console.warn('Rangée du haut pleine : trop de livres dans content.about');
   // Case des livres : pile de livres couchés au bout, petite boule dessus
   const slotB = node('Slot_Books'), stack = add(buildBookStack(), left(slotB) + slotB.userData.width - 0.72, slotB.position.y, 0.3, 0.05);
   add(buildVase({ color: PAL.graphite, shape: 'round', h: 0.4 }), stack.position.x + 0.1, slotB.position.y + stack.userData.height, 0.3);
@@ -130,7 +139,7 @@ const TOP_Y = box3.max.y; // dessus de l'étagère
 // Lettre (fiche de contact) dans la case du haut, à côté du livre « À propos » ; bureau avec ordinateur à gauche.
 if (content.contact) {
   const slotA = node('Slot_About'), env = buildEnvelope(content.contact.label ?? 'Contact');
-  place(env, 'contact', content.contact, new THREE.Vector3(left(slotA) + 1.35, slotA.position.y, 0.35)).obj.rotation.y = -0.18;
+  place(env, 'contact', content.contact, new THREE.Vector3(letterX, slotA.position.y, 0.35)).obj.rotation.y = -0.18;
 }
 const desk = buildDesk(), deskSize = desk.userData.size;
 desk.position.set(box3.min.x - 0.7 - deskSize.w / 2, box3.min.y, box3.min.z + deskSize.d / 2); scene.add(desk);
