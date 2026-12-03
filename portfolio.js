@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Book } from './book.js';
 import { Box } from './box.js';
 import { tween, wrap, canvas, texture } from './util.js';
+import { walnutTexture, woodMaterial, buildRoom, buildLamp, buildDust, buildPlaque } from './decor.js';
 import content from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +19,9 @@ sun.position.set(4, 9, 12); hemi.layers.enableAll(); sun.layers.enableAll(); sce
 
 const shelf = (await new GLTFLoader().loadAsync('./shelf.glb')).scene;
 scene.add(shelf);
+// Étagère et portes en noyer (le GLB n'a qu'un matériau gris uni, « Material »).
+const wood = walnutTexture();
+shelf.traverse(n => { if (n.isMesh && n.material.name === 'Material') n.material = woodMaterial(wood); });
 const node = n => shelf.getObjectByName(n);
 const items = [];
 const place = (obj, kind, api, pos) => {
