@@ -106,16 +106,21 @@ const viewH = d => 2 * d * TAN, viewW = d => viewH(d) * cam.aspect;
 buildRoom(scene, box3, wood);
 // Lampe avancée dans la pièce (z 2.6) : sa lumière frappe la façade de face plutôt qu'en rasant.
 const lamp = buildLamp(scene, new THREE.Vector3(box3.max.x + 1.5, box3.min.y, 2.6), center.clone().setY(center.y + 0.4));
-lamp.set(1);
+// Plaque en laiton à ton nom, sur la face plate du bandeau du haut (y 9.62..9.90, façade z = 0.847).
+const plaque = buildPlaque(content.owner); plaque.position.set(center.x, 9.76, 0.847 + 0.012); scene.add(plaque);
 const dust = buildDust(scene, new THREE.Box3(new THREE.Vector3(box3.min.x, box3.min.y + 0.5, 0.9), new THREE.Vector3(box3.max.x + 2, box3.max.y, 3.2)));
 // Tout ce qui est à l'étagère ou posé dessus projette et reçoit des ombres.
 for (const root of [shelf, ...items.map(it => it.obj)]) root.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
 const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
+// Position de repos de la caméra (recalculée au redimensionnement) ; l'intro part d'ailleurs et y arrive.
+const rest = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+let introRunning = false;
 function resize() {
   for (const r of [bgR, fgR]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
-  cam.aspect = innerWidth / innerHeight;
+  cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
   // légèrement en plongée, avec un peu de marge : on voit le parquet devant l'étagère
-  cam.position.set(center.x, center.y + 0.9, size.z / 2 + fitDist(size.x, size.y) * 1.12); cam.lookAt(center.x, center.y - 0.35, center.z); cam.updateProjectionMatrix();
+  rest.pos.set(center.x, center.y + 0.9, size.z / 2 + fitDist(size.x, size.y) * 1.12); rest.look.set(center.x, center.y - 0.35, center.z);
+  if (!introRunning) { cam.position.copy(rest.pos); cam.lookAt(rest.look); }
 }
 addEventListener('resize', resize); resize();
 
@@ -289,6 +294,7 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 addEventListener('pointerup', e => {
+  if (introRunning) return skipIntro();
   if (!down || e.target.closest?.('.ui')) return;
   const dx = e.clientX - down[0], dy = e.clientY - down[1];
   // Balayage horizontal sur la rangée des capsules (tactile ou souris) : fait défiler.
@@ -313,6 +319,7 @@ function placeRowArrows() {
 $('rowPrev').onclick = () => scrollBoxes(-1);
 $('rowNext').onclick = () => scrollBoxes(1);
 function act(it, x) {
+  if (mode === 'shelf' && (it?.kind === 'book' || it?.kind === 'box')) hintShown = true; // l'indice a servi
   if (mode === 'shelf' && it?.kind === 'book') return openBook(it);
   if (mode === 'shelf' && it?.kind === 'box') return openBox(it);
   if (mode === 'shelf' && it?.kind === 'doors') return rattle();
@@ -323,6 +330,7 @@ $('close').onclick = closeAll;
 $('next').onclick = () => turn(1);
 $('prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
+  if (introRunning) return skipIntro();
   if (e.key === 'Escape') closeAll();
   if (e.key === 'ArrowRight') mode === 'shelf' ? scrollBoxes(1) : turn(1);
   if (e.key === 'ArrowLeft') mode === 'shelf' ? scrollBoxes(-1) : turn(-1);
@@ -339,14 +347,64 @@ function renderLoop() {
         if (it.kind === 'book') it.obj.rotation.x = it.lift * 0.75;
       }
     }
-    placeCard(); placeRowArrows(); dust.update(0, performance.now() / 1000);
+    placeCard(); placeRowArrows(); placeHint(); dust.update(0, performance.now() / 1000);
     cam.layers.set(0); bgR.render(scene, cam);
     cam.layers.set(1); fgR.render(scene, cam);
   });
 }
 
+// ---- Entrée : le bureau est dans le noir, la lampe s'allume en vacillant, la caméra recule
+// de la plaque jusqu'à toute l'étagère. Un clic ou une touche passe l'intro.
+const auto = new URLSearchParams(location.search).get('auto'); // tests : pas d'intro
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ambient = k => { hemi.intensity = 1.15 * (0.18 + 0.82 * k); fill.intensity = 0.8 * k; };
+let introSkip = null;
+function skipIntro() { introSkip?.(); }
+async function intro() {
+  if (auto || reduceMotion) { lamp.set(1); ambient(1); return; }
+  introRunning = true; mode = 'intro'; $('skip').classList.add('on');
+  const start = plaque.position.clone().add(new THREE.Vector3(0, -0.15, 2.4)), look0 = plaque.position.clone();
+  const look = new THREE.Vector3();
+  const pose = t => { cam.position.lerpVectors(start, rest.pos, t); look.lerpVectors(look0, rest.look, t); cam.lookAt(look); };
+  let skipped = false; const wait = ms => new Promise(r => { const id = setTimeout(r, ms); introSkip = () => { skipped = true; clearTimeout(id); r(); }; });
+  lamp.set(0); ambient(0); pose(0);
+  await wait(700);
+  // la lampe vacille puis s'allume
+  for (const [k, ms] of [[0.35, 70], [0, 90], [0.7, 60], [0.15, 120], [1, 0]]) { if (skipped) break; lamp.set(k); ambient(k * 0.4); await wait(ms); }
+  lamp.set(1);
+  if (!skipped) await wait(500);
+  // travelling arrière jusqu'à l'étagère entière (tween() ignore l'interruption : on la gère avec skipped)
+  const t0 = performance.now(), D = 2600;
+  await new Promise(done => {
+    introSkip = () => { skipped = true; };
+    const step = () => {
+      const t = skipped ? 1 : Math.min(1, (performance.now() - t0) / D), e = 1 - Math.pow(1 - t, 3);
+      pose(e); ambient(0.4 + 0.6 * e);
+      t < 1 ? requestAnimationFrame(step) : done();
+    };
+    step();
+  });
+  lamp.set(1); ambient(1); cam.position.copy(rest.pos); cam.lookAt(rest.look);
+  introRunning = false; introSkip = null; mode = 'shelf'; $('skip').classList.remove('on');
+}
+// Indice manuscrit près des livres : disparaît dès qu'on ouvre quelque chose.
+const touch = matchMedia('(hover: none)').matches;
+$('hint').textContent = '← ' + (touch ? 'Touche' : 'Clique') + ' un livre ou une capsule';
+let hintShown = false;
+function placeHint() {
+  const el = $('hint'), on = mode === 'shelf' && !hintShown && !auto;
+  el.classList.toggle('on', on); if (!on) return;
+  // dans l'espace vide à droite des livres, flèche vers eux
+  const books = items.filter(it => it.kind === 'book' && content.books.includes(it.api.data)), last = books[books.length - 1].obj;
+  const slot = node('Slot_Books'), [x, y] = toScreen(last.position.x + 0.35, slot.position.y + 0.85, 0.9);
+  el.style.left = Math.min(x, innerWidth - el.offsetWidth - 8) + 'px'; el.style.top = y + 'px';
+}
+$('skip').onclick = skipIntro;
+// Le premier rendu est prêt : on retire la feuille de chargement et on lance l'entrée.
+requestAnimationFrame(() => $('loader').classList.add('done'));
+await intro();
+
 // Tests : ?auto=book:1:2 (livre n° 1, 2 pages tournées) ou ?auto=box:0
-const auto = new URLSearchParams(location.search).get('auto');
 if (auto) {
   const [k, i, n] = auto.split(':'), list = items.filter(x => x.kind === k && (k !== 'book' || content.books.includes(x.api.data)));
   const it = list[+i];

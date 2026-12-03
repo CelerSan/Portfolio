@@ -30,6 +30,19 @@
   #card .tags span{display:inline-block;margin:0 6px 6px 0;padding:2px 8px;border:1px solid #2b2521;border-radius:3px;font-size:13px}
   #card a{color:#8a2d1f;display:block;margin-top:6px}
   @media (prefers-reduced-motion:reduce){#card.on{animation:none}}
+  /* Chargement : une feuille de papier, texte tapé à la machine */
+  #loader{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#1a1411;transition:opacity .8s}
+  #loader.done{opacity:0;pointer-events:none}
+  #loader .sheet{width:min(360px,80vw);padding:34px 30px;background:#efe6d2;color:#2b2521;box-shadow:0 20px 50px rgba(0,0,0,.5);transform:rotate(-1.2deg)}
+  #loader .typed{font-size:20px;min-height:1.4em;white-space:pre}
+  #loader .typed::after{content:'▌';animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  /* Indice manuscrit, disparaît à la première ouverture */
+  #hint{position:fixed;z-index:2;font-family:Caveat,cursive;font-size:clamp(17px,2.6vw,26px);color:#f3e6c8;text-shadow:0 2px 6px rgba(0,0,0,.8);
+    pointer-events:none;opacity:0;transition:opacity .8s;transform:translateY(-50%) rotate(-4deg);white-space:nowrap}
+  #hint.on{opacity:1}
+  #skip{position:fixed;z-index:3;bottom:18px;right:18px;font-size:13px;padding:6px 12px;opacity:.7;display:none}
+  #skip.on{display:block}
 </style>
 <canvas id="bg"></canvas><canvas id="fg"></canvas>
 <div id="nav" class="ui"><button id="prev" aria-label="Page précédente">◀</button><button id="next" aria-label="Page suivante">▶</button></div>
@@ -37,6 +50,14 @@
 <button id="rowPrev" class="ui row-arrow" aria-label="Petits projets précédents">◀</button>
 <button id="rowNext" class="ui row-arrow" aria-label="Petits projets suivants">▶</button>
 <div id="card" class="ui" role="dialog" aria-live="polite"><div class="float"></div></div>
+<div id="hint" aria-hidden="true"></div>
+<button id="skip" aria-label="Passer l'introduction">Passer ▸</button>
+<div id="loader" role="status" aria-live="polite"><div class="sheet"><div class="typed"></div></div></div>
+<script>
+  // Texte du chargement tapé lettre par lettre (avant même que three.js soit chargé).
+  (() => { const el = document.querySelector('#loader .typed'), txt = 'Ouverture du bureau…'; let i = 0;
+    const tick = () => { if (i <= txt.length) { el.textContent = txt.slice(0, i++); setTimeout(tick, 70 + Math.random() * 60); } }; tick(); })();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="./portfolio.js"></script>
 </html>

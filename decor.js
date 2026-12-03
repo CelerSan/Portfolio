@@ -200,7 +200,7 @@ export function buildPlaque(owner = {}) {
     g.fillStyle = '#3d2a10'; g.fillText(txt, w / 2, y, w - 120);
   };
   engrave((owner.name ?? '').toUpperCase(), "600 64px Georgia, serif", owner.title ? 62 : 80);
-  if (owner.title) engrave(owner.title, "italic 34px Georgia, serif", 116);
+  if (owner.title) engrave(owner.title, "italic 600 40px Georgia, serif", 116);
   const mat = new THREE.MeshStandardMaterial({ map: texture(c), metalness: 0.6, roughness: 0.38 });
   mat.map.flipY = true;
   const plate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.375, 0.02), [null, null, null, null, mat, null].map(m => m ?? new THREE.MeshStandardMaterial({ color: '#8a672c', metalness: 0.7, roughness: 0.4 })));
