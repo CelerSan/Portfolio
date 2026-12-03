@@ -15,6 +15,7 @@
   button{font:inherit;font-size:16px;padding:10px 16px;border:0;border-radius:6px;background:#efe7d3;color:#2b2521;cursor:pointer}
   button:focus-visible{outline:3px solid #f4c95d}
   #close{top:20px;right:20px}
+  #viewBtn{bottom:22px;font-size:15px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
   .row-arrow{width:40px;height:40px;padding:0;justify-content:center;align-items:center;border-radius:50%;font-size:15px;
     transform:translate(-50%,-50%);box-shadow:0 4px 12px rgba(0,0,0,.3);transition:opacity .2s}
   .row-arrow:disabled{opacity:.35;cursor:default}
@@ -64,6 +65,7 @@
 <canvas id="bg"></canvas><canvas id="fg"></canvas>
 <div id="nav" class="ui"><button id="prev" aria-label="Page précédente">◀</button><button id="next" aria-label="Page suivante">▶</button></div>
 <button id="close" class="ui" aria-label="Fermer">✕ Fermer</button>
+<button id="viewBtn" class="ui" aria-label="Changer de vue : bureau ou étagère"></button>
 <button id="rowPrev" class="ui row-arrow" aria-label="Petits projets précédents">◀</button>
 <button id="rowNext" class="ui row-arrow" aria-label="Petits projets suivants">▶</button>
 <div id="card" class="ui" role="dialog" aria-live="polite"><div class="float"></div></div>

@@ -148,13 +148,27 @@ const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
 // Position de repos de la caméra (recalculée au redimensionnement) ; l'intro part d'ailleurs et y arrive.
 const rest = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
 let introRunning = false, camHeld = false; // camHeld : la caméra est ailleurs (zoom sur l'écran du PC)
+// Écran étroit : deux vues, l'étagère ou le bureau (bouton ou balayage horizontal pour passer de l'une à l'autre).
+// Écran large : une seule vue qui cadre les deux.
+let view = 'shelf';
+const deskBox = new THREE.Box3().setFromObject(desk), deskBoxSize = deskBox.getSize(new THREE.Vector3()), deskCenter = deskBox.getCenter(new THREE.Vector3());
+const isWide = () => cam.aspect > 1.15;
+function computeRest() {
+  if (!isWide() && view === 'desk') {
+    // bureau seul, un peu en plongée : écran, clavier et chaise dans le cadre
+    rest.pos.set(deskCenter.x, deskCenter.y + 1.6, deskBox.max.z + fitDist(deskBoxSize.x + 0.8, deskBoxSize.y + 1.2) * 1.05);
+    rest.look.set(deskCenter.x, deskCenter.y + 0.4, deskCenter.z);
+    return;
+  }
+  // légèrement en plongée, avec un peu de marge : on voit le parquet devant l'étagère
+  // +1 en hauteur : les objets posés sur le dessus restent dans le cadre
+  const wide = isWide(), cx = wide ? wideCenter.x : center.x, w = wide ? wideSize.x + 1.5 : size.x;
+  rest.pos.set(cx, center.y + 1.3, size.z / 2 + fitDist(w, size.y + 1) * 1.12); rest.look.set(cx, center.y + 0.1, center.z);
+}
 function resize() {
   for (const r of [bgR, fgR]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
-  // légèrement en plongée, avec un peu de marge : on voit le parquet devant l'étagère
-  // +1 en hauteur : les objets posés sur le dessus restent dans le cadre
-  const wide = cam.aspect > 1.15, cx = wide ? wideCenter.x : center.x, w = wide ? wideSize.x + 1.5 : size.x;
-  rest.pos.set(cx, center.y + 1.3, size.z / 2 + fitDist(w, size.y + 1) * 1.12); rest.look.set(cx, center.y + 0.1, center.z);
+  computeRest();
   if (!introRunning && !camHeld) { cam.position.copy(rest.pos); cam.lookAt(rest.look); }
 }
 addEventListener('resize', resize); resize();
@@ -340,16 +354,34 @@ addEventListener('pointerup', e => {
   const dx = e.clientX - down[0], dy = e.clientY - down[1];
   // Balayage horizontal sur la rangée des capsules (tactile ou souris) : fait défiler.
   if (mode === 'shelf' && Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy) && inBoxRow(down[1])) return scrollBoxes(dx < 0 ? 1 : -1);
+  // Ailleurs, sur écran étroit : balayage vers la droite = bureau (à gauche), vers la gauche = étagère.
+  if (mode === 'shelf' && !isWide() && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) return goView(dx > 0 ? 'desk' : 'shelf');
   if (Math.hypot(dx, dy) > 6) return;
   act(mode === 'shelf' ? pick(e) : null, e.clientX);
 });
+async function goView(v) {
+  if (mode !== 'shelf' || view === v || isWide()) return;
+  mode = 'busy'; camHeld = true; view = v; hintShown = true;
+  const p0 = cam.position.clone(), l0 = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).multiplyScalar(10).add(p0);
+  computeRest(); const look = new THREE.Vector3();
+  await tween(900, t => { cam.position.lerpVectors(p0, rest.pos, t); cam.lookAt(look.lerpVectors(l0, rest.look, t)); });
+  camHeld = false; cam.position.copy(rest.pos); cam.lookAt(rest.look); mode = 'shelf';
+}
+// Bouton de changement de vue (écran étroit seulement)
+$('viewBtn').onclick = () => goView(view === 'shelf' ? 'desk' : 'shelf');
+function placeViewBtn() {
+  const el = $('viewBtn'), on = mode === 'shelf' && !isWide() && !!content.pc;
+  el.classList.toggle('on', on); if (!on) return;
+  el.textContent = view === 'shelf' ? '← Bureau' : 'Étagère →';
+  el.style.left = view === 'shelf' ? '16px' : ''; el.style.right = view === 'shelf' ? '' : '16px';
+}
 // Flèches de la rangée : posées sur les montants de l'étagère, à mi-hauteur des capsules.
 const rowY = boxSlot.position.y + 0.55, rowEdge = boxSlot.userData.width / 2 + 0.17;
 const rowPt = new THREE.Vector3();
 const toScreen = (x, y, z) => { rowPt.set(x, y, z).project(cam); return [(rowPt.x + 1) / 2 * innerWidth, (1 - rowPt.y) / 2 * innerHeight]; };
 const inBoxRow = y => { const [, top] = toScreen(boxSlot.position.x, boxSlot.position.y + 1.4, 0.8), [, bot] = toScreen(boxSlot.position.x, boxSlot.position.y, 0.8); return y >= top && y <= bot; };
 function placeRowArrows() {
-  const show = mode === 'shelf' && row.max > 0;
+  const show = mode === 'shelf' && view === 'shelf' && row.max > 0;
   for (const [id, side] of [['rowPrev', -1], ['rowNext', 1]]) {
     const el = $(id); el.classList.toggle('on', show); if (!show) continue;
     const [x, y] = toScreen(boxSlot.position.x + side * rowEdge, rowY, 0.95);
@@ -368,7 +400,7 @@ function screenRectPx() {
 function placePc() {
   const el = $('pc'); if (!el.classList.contains('on')) return;
   const r = screenRectPx();
-  Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(10, r.h / 19) + 'px' });
+  Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(isWide() ? 10 : 12, r.h / 19) + 'px' });
 }
 let pcFrom = null, pcTyping = 0;
 async function typePc(c) {
@@ -389,7 +421,7 @@ async function typePc(c) {
 async function openPc(c) {
   mode = 'busy'; camHeld = true; hintShown = true;
   const { w, h } = screenMesh.userData.size, n = new THREE.Vector3(0, 0, 1).transformDirection(screenMesh.matrixWorld);
-  const ctr = screenMesh.getWorldPosition(new THREE.Vector3()), d = fitDist(w * 1.35, h * 1.8);
+  const ctr = screenMesh.getWorldPosition(new THREE.Vector3()), d = isWide() ? fitDist(w * 1.35, h * 1.8) : fitDist(w * 1.04, h * 1.8); // étroit : l'écran prend toute la largeur
   const p0 = cam.position.clone(), p1 = ctr.clone().addScaledVector(n, d), l0 = rest.look.clone(), look = new THREE.Vector3();
   pcFrom = { p0, l0 };
   await tween(1100, t => { cam.position.lerpVectors(p0, p1, t); cam.lookAt(look.lerpVectors(l0, ctr, t)); });
@@ -436,7 +468,7 @@ function renderLoop() {
         if (it.kind === 'book') it.obj.rotation.x = it.lift * 0.75;
       }
     }
-    placeCard(); placeRowArrows(); placeHint(); placePc();
+    placeCard(); placeRowArrows(); placeHint(); placePc(); placeViewBtn();
     cam.layers.set(0); bgR.render(scene, cam);
     cam.layers.set(1); fgR.render(scene, cam);
   });
