@@ -420,6 +420,9 @@ function placeHint() {
   // dans l'espace vide à droite des livres, flèche vers eux
   const books = items.filter(it => it.kind === 'book' && content.books.includes(it.api.data)), last = books[books.length - 1].obj;
   const slot = node('Slot_Books'), [x, y] = toScreen(last.position.x + 0.35, slot.position.y + 0.85, 0.9);
+  // S'arrête avant l'enveloppe (sur mobile, le texte passe sur plusieurs lignes).
+  const env = items.find(it => it.kind === 'contact'), stop = env ? screenRect(env.obj).x0 - 10 : innerWidth - 8;
+  el.style.maxWidth = Math.max(90, stop - x) + 'px'; el.style.whiteSpace = stop - x < 260 ? 'normal' : 'nowrap';
   el.style.left = Math.min(x, innerWidth - el.offsetWidth - 8) + 'px'; el.style.top = y + 'px';
 }
 $('skip').onclick = skipIntro;
