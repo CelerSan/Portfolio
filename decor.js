@@ -108,14 +108,20 @@ export function buildRoom(scene, bounds, wood) {
   const paper = wallpaperTexture(); paper.repeat.set(40 / 2.2, 30 / 2.2);
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), new THREE.MeshStandardMaterial({ map: paper, roughness: 0.9 }));
   wall.position.set(bounds.getCenter(new THREE.Vector3()).x, floorY + 15, wallZ); wall.receiveShadow = true;
-  // lambris bas (bois) + cimaise
-  const wains = new THREE.Mesh(new THREE.BoxGeometry(40, 2.6, 0.08), woodMaterial(wood, { tint: '#c9b59a' }));
+  // lambris bas peint couleur ivoire (contraste avec le noyer de l'étagère) + cimaise et plinthe
+  const paint = new THREE.MeshStandardMaterial({ color: '#b9ab8c', roughness: 0.75 });
+  const wains = new THREE.Mesh(new THREE.BoxGeometry(40, 2.6, 0.08), paint);
   wains.position.set(wall.position.x, floorY + 1.3, wallZ + 0.04); wains.receiveShadow = true;
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, 0.16), woodMaterial(wood, { tint: '#d8c4a6' }));
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, 0.16), paint);
   rail.position.set(wall.position.x, floorY + 2.66, wallZ + 0.08); rail.castShadow = rail.receiveShadow = true;
   const parq = parquetTexture(); parq.repeat.set(40 / 6, 30 / 6);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), new THREE.MeshStandardMaterial({ map: parq, roughness: 0.7 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(wall.position.x, floorY, wallZ + 15); floor.receiveShadow = true;
+  // panneaux moulurés du lambris (cadres légèrement en relief)
+  for (let x = wall.position.x - 19; x < wall.position.x + 19; x += 2.4) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 0.03), paint);
+    frame.position.set(x + 1.2, floorY + 1.35, wallZ + 0.095); frame.receiveShadow = true; room.add(frame);
+  }
   room.add(wall, wains, rail, floor); scene.add(room);
   return room;
 }
@@ -132,10 +138,10 @@ export function buildLamp(scene, at, target) {
   shade.position.y = 7.75;
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: '#3a2a18' }));
   bulb.position.y = 7.55;
-  for (const m of [base, pole, shade]) { m.castShadow = true; m.receiveShadow = true; }
+  for (const m of [base, pole]) { m.castShadow = true; m.receiveShadow = true; } // l'abat-jour ne bloque pas sa propre lumière
   lamp.add(base, pole, shade, bulb);
   // Lumière principale : spot chaud qui sort de l'abat-jour vers l'étagère (ombres)
-  const spot = new THREE.SpotLight('#ffcf94', 0, 30, 0.75, 0.75, 1.2);
+  const spot = new THREE.SpotLight('#ffdcae', 0, 30, 0.75, 0.75, 1.2);
   spot.position.set(at.x - 0.2, at.y + 7.5, at.z + 0.3); spot.target.position.copy(target);
   spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.02; spot.shadow.radius = 4;
   // Halo de l'ampoule (éclaire l'abat-jour et le mur autour)
@@ -144,7 +150,7 @@ export function buildLamp(scene, at, target) {
   scene.add(lamp, spot, spot.target, glow);
   /** Allume la lampe : 0 = éteinte, 1 = allumée. */
   const set = k => {
-    spot.intensity = 260 * k; glow.intensity = 14 * k;
+    spot.intensity = 300 * k; glow.intensity = 14 * k;
     shadeMat.emissiveIntensity = 0.9 * k; bulb.material.color.lerpColors(new THREE.Color('#3a2a18'), new THREE.Color('#fff1c9'), k);
   };
   return { group: lamp, spot, glow, set };

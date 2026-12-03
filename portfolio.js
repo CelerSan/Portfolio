@@ -12,10 +12,14 @@ await Promise.all(['48px Caveat', '700 48px Caveat', '48px "Special Elite"'].map
 // Deux canvas : l'arrière-plan (flouté en CSS pendant un focus) et l'objet au premier plan (calque 1).
 const bgR = new THREE.WebGLRenderer({ canvas: $('bg'), antialias: true });
 const fgR = new THREE.WebGLRenderer({ canvas: $('fg'), antialias: true, alpha: true });
-bgR.setClearColor('#2b2420'); fgR.setClearColor(0, 0);
+bgR.setClearColor('#1a1411'); fgR.setClearColor(0, 0);
+// Ombres douces de la lampe, seulement à l'arrière-plan (le premier plan n'affiche que l'objet ouvert).
+bgR.shadowMap.enabled = true; bgR.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-const hemi = new THREE.HemisphereLight('#fff6e8', '#6d5c4c', 1.9), sun = new THREE.DirectionalLight('#fff', 2.2);
-sun.position.set(4, 9, 12); hemi.layers.enableAll(); sun.layers.enableAll(); scene.add(hemi, sun);
+// Ambiance : lumière chaude et faible ; la lampe (decor.js) fait l'essentiel. fill = douce lumière de face
+// pour que les titres restent lisibles hors du faisceau.
+const hemi = new THREE.HemisphereLight('#ffe7c4', '#2e2118', 1.15), fill = new THREE.DirectionalLight('#e6dcff', 0.8);
+fill.position.set(-6, 6, 14); hemi.layers.enableAll(); fill.layers.enableAll(); scene.add(hemi, fill);
 
 const shelf = (await new GLTFLoader().loadAsync('./shelf.glb')).scene;
 scene.add(shelf);
@@ -97,11 +101,21 @@ const DOOR = { x0: -2.13, x1: 4.35, y0: 1.75, y1: 3.5, z: 0.90 }, DOOR_W = (DOOR
 const box3 = new THREE.Box3().setFromObject(shelf), size = box3.getSize(new THREE.Vector3()), center = box3.getCenter(new THREE.Vector3());
 const TAN = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
 const viewH = d => 2 * d * TAN, viewW = d => viewH(d) * cam.aspect;
+
+// ---- Décor : pièce, lampe sur pied à droite, poussière dans la lumière
+buildRoom(scene, box3, wood);
+// Lampe avancée dans la pièce (z 2.6) : sa lumière frappe la façade de face plutôt qu'en rasant.
+const lamp = buildLamp(scene, new THREE.Vector3(box3.max.x + 1.5, box3.min.y, 2.6), center.clone().setY(center.y + 0.4));
+lamp.set(1);
+const dust = buildDust(scene, new THREE.Box3(new THREE.Vector3(box3.min.x, box3.min.y + 0.5, 0.9), new THREE.Vector3(box3.max.x + 2, box3.max.y, 3.2)));
+// Tout ce qui est à l'étagère ou posé dessus projette et reçoit des ombres.
+for (const root of [shelf, ...items.map(it => it.obj)]) root.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
 const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
 function resize() {
   for (const r of [bgR, fgR]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
   cam.aspect = innerWidth / innerHeight;
-  cam.position.set(center.x, center.y, size.z / 2 + fitDist(size.x, size.y) * 1.06); cam.lookAt(center); cam.updateProjectionMatrix();
+  // légèrement en plongée, avec un peu de marge : on voit le parquet devant l'étagère
+  cam.position.set(center.x, center.y + 0.9, size.z / 2 + fitDist(size.x, size.y) * 1.12); cam.lookAt(center.x, center.y - 0.35, center.z); cam.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -325,7 +339,7 @@ function renderLoop() {
         if (it.kind === 'book') it.obj.rotation.x = it.lift * 0.75;
       }
     }
-    placeCard(); placeRowArrows();
+    placeCard(); placeRowArrows(); dust.update(0, performance.now() / 1000);
     cam.layers.set(0); bgR.render(scene, cam);
     cam.layers.set(1); fgR.render(scene, cam);
   });
