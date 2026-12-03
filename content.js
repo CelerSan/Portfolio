@@ -65,13 +65,13 @@ export default {
   //       'Une page avec seulement du texte',
   //       { title: 'Titre de page', text: 'Texte', image: 'img/capture.png' },
   //     ] },
-  // Les images shot(...) sont des bouche-trous : remplace-les par tes captures (ex. 'img/llamatch.png').
+  // Les images shot(...) sont des bouche-trous : remplace-les par tes captures (ex. 'img/foldplayer.png').
   books: [
     { title: 'Llamatch', subtitle: 'Chat IA auto-hébergé · 2026', color: '#4a1620',
       summary: 'Une interface de chat pour modèles de langage, locale d\'abord : tout tourne chez toi, sans télémétrie.',
       pages: [
         { title: 'Contexte', text: 'Llamatch est une interface de chat self-hosted : les données restent sur la machine et tout fonctionne hors ligne une fois installé. Elle se branche sur des modèles locaux (llama.cpp, Ollama, LM Studio, vLLM) ou sur des API cloud (compatibles OpenAI, Anthropic, Gemini).' },
-        { title: 'Aperçu', image: shot('Llamatch', 350), text: 'Conversations en arbre : régénérer, modifier une question, parcourir les variantes, dupliquer une branche.' },
+        { title: 'Aperçu', image: 'img/llamatch.png', text: 'Conversations en arbre : régénérer, modifier une question, parcourir les variantes, dupliquer une branche.' },
         { title: 'Fonctionnalités', text: 'Markdown, code coloré, LaTeX, raisonnement repliable, streaming. Fichiers : images, PDF, Word, PowerPoint, audio transcrit avec Whisper, vidéo. Outils intégrés et serveurs MCP avec mode d\'approbation. Lecture à voix haute. Multi-utilisateur avec clés API chiffrées. Quatre langues.' },
         { title: 'Technique', text: 'Back-end Python, front-end TypeScript, le tout livré en Docker : git, make et Docker suffisent (make prod-up). HTTPS avec certificat auto-signé, code d\'installation pour créer l\'administrateur, tests de bout en bout.' },
         { title: 'Et ensuite', text: 'Fait : chat, modèles, fichiers, comptes, outils et MCP. À venir : artefacts, espaces de travail, RAG, puis agents.' },
