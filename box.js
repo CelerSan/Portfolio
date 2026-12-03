@@ -40,6 +40,16 @@ const LABEL = { w: 0.96, h: 0.285 * BASE_SCALE }; // taille de la face Box_Label
 // La capsule sort de l'étagère avant de s'ouvrir : couvercle et tirage ne traversent plus la planche du dessus.
 // PULL amène le centre de la capsule au bord avant de la planche (z ≈ 1.0) : à moitié posée, tirage dégagé.
 const PULL = 0.6, RISE = 1.15;
+// Couvercle : plastique transparent net (pas de « transmission », qui floute ce qu'il y a derrière et coûte cher
+// sur mobile) + arêtes claires pour qu'on lise bien la forme de la boîte.
+const PLASTIC = 0.08, EDGE = 0.7;
+function clearPlastic(mesh) {
+  mesh.material = new THREE.MeshStandardMaterial({ name: 'Box_Plastic', color: '#eef5f7', roughness: 0.12, metalness: 0,
+    transparent: true, opacity: PLASTIC, depthWrite: false }); // une seule face : pas de double voile
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: EDGE }));
+  edges.raycast = () => {}; edges.name = 'Edges'; mesh.add(edges);
+  return edges;
+}
 
 /** Étiquette du socle : fond de la couleur du socle + bande avec le nom du projet, police ajustée à la place. */
 async function paintLabel(name, color) {
@@ -67,6 +77,8 @@ export class Box {
     this.data = data; this.isOpen = false; this.busy = false;
     this.object = scene.clone(true); this.node = {};
     this.object.traverse(n => { this.node[n.name] = n; if (n.isMesh) n.material = n.material.clone(); }); // un matériau par tirage
+    this.edges = [];
+    this.object.traverse(n => { if (n.isMesh && n.material.name === 'Box_Plastic') this.edges.push([n, clearPlastic(n)]); });
     this.lid = this.node.Box_Lid;
     this.lidHome = { p: this.lid.position.clone(), q: this.lid.quaternion.clone() };
     this.node.Box_Base.scale.y = BASE_SCALE;
@@ -91,11 +103,12 @@ export class Box {
   get print() { return this.prints[0]; }
   /** Couvercle : 0 = en place ; monte un peu (reste sous la planche), puis part vers l'avant, s'élève et s'efface. */
   setLid(t) {
-    const h = this.lidHome.p, a = Math.min(1, t / 0.35), b = Math.max(0, (t - 0.35) / 0.65), m = this.lid.material;
+    const h = this.lidHome.p, a = Math.min(1, t / 0.35), b = Math.max(0, (t - 0.35) / 0.65);
     this.lid.position.set(h.x + 0.5 * b, h.y + 0.35 * a + 1.4 * b * b, h.z + 0.9 * b);
     this.lid.rotation.set(-0.5 * b, 0, -0.25 * b);
-    if (m.transparent !== b > 0) { m.transparent = b > 0; m.needsUpdate = true; }
-    m.opacity = 1 - b; this.lid.visible = b < 1;
+    // le couvercle (et ses arêtes) s'efface en s'envolant
+    for (const [mesh, e] of this.edges) if (mesh === this.lid || this.lid.getObjectById(mesh.id)) { mesh.material.opacity = PLASTIC * (1 - b); e.material.opacity = EDGE * (1 - b); }
+    this.lid.visible = b < 1;
   }
   async open() {
     if (this.isOpen || this.busy) return; this.busy = true;
