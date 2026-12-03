@@ -169,6 +169,7 @@ export function buildDust(scene, box) {
   grad.addColorStop(0, 'rgba(255,235,200,1)'); grad.addColorStop(1, 'rgba(255,235,200,0)'); g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   const mat = new THREE.PointsMaterial({ map: texture(c), size: 0.045, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   const pts = new THREE.Points(geo, mat); pts.name = 'Dust'; scene.add(pts);
+  pts.raycast = () => {}; // décor : ne doit pas capter les clics
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return {
     points: pts,
@@ -184,6 +185,86 @@ export function buildDust(scene, box) {
       geo.attributes.position.needsUpdate = true;
     },
   };
+}
+
+// ---------- Cadre photo (photo de toi, ou silhouette sépia en attendant) ----------
+export async function buildFrame(photo) {
+  const w = 512, h = 640, [c, g] = canvas(w, h);
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#cdb48e'); bg.addColorStop(1, '#8f7550');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  let ok = false;
+  if (photo) {
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = photo; });
+      const s = Math.max(w / img.width, h / img.height), sw = w / s, sh = h / s;
+      g.filter = 'sepia(.5) contrast(.95)'; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, w, h); g.filter = 'none'; ok = true;
+    } catch { console.warn('Photo introuvable : ' + photo); }
+  }
+  if (!ok) { // silhouette
+    g.fillStyle = 'rgba(60,42,24,.75)';
+    g.beginPath(); g.arc(w / 2, h * 0.38, 92, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(w / 2, h * 0.98, 210, 190, 0, Math.PI, 0); g.fill();
+  }
+  const v = g.createRadialGradient(w / 2, h / 2, w * .25, w / 2, h / 2, w * .8); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(40,25,10,.5)');
+  g.fillStyle = v; g.fillRect(0, 0, w, h);
+  const photoTex = texture(c); photoTex.flipY = true;
+  const group = new THREE.Group(); group.name = 'Frame';
+  const gold = new THREE.MeshStandardMaterial({ color: '#9b7a3c', metalness: 0.75, roughness: 0.35 });
+  const W = 0.78, H = 0.98, b = 0.09, d = 0.06;
+  for (const [x, y, sx, sy] of [[0, H / 2 - b / 2, W, b], [0, -H / 2 + b / 2, W, b], [-W / 2 + b / 2, 0, b, H], [W / 2 - b / 2, 0, b, H]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, d), gold); m.position.set(x, y, 0); group.add(m);
+  }
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * b, H - 2 * b), new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.6 }));
+  pic.position.z = 0.005; group.add(pic);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(W - 0.02, H - 0.02, 0.02), new THREE.MeshStandardMaterial({ color: '#4a3524' }));
+  back.position.z = -0.02; group.add(back);
+  // pied arrière : le cadre est posé, légèrement incliné
+  const frame = new THREE.Group(); group.position.y = H / 2; group.rotation.x = -0.14; frame.add(group);
+  return frame;
+}
+
+// ---------- Enveloppe cachetée (contact) ----------
+export function buildEnvelope(label = 'Contact') {
+  const w = 1024, h = 640, [c, g] = canvas(w, h);
+  g.fillStyle = '#eadfc6'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(120,95,60,.35)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(w / 2, h * 0.55); g.lineTo(w, 0); g.stroke(); // rabat
+  // timbre
+  g.fillStyle = '#9b3b2b'; g.fillRect(w - 190, 40, 130, 160); g.strokeStyle = '#eadfc6'; g.setLineDash([10, 8]); g.strokeRect(w - 182, 48, 114, 144); g.setLineDash([]);
+  g.fillStyle = '#eadfc6'; g.font = "700 46px Caveat, cursive"; g.textAlign = 'center'; g.fillText('✉', w - 125, 140);
+  g.fillStyle = '#2b2521'; g.font = "86px Caveat, cursive"; g.textAlign = 'left'; g.fillText(label, 110, h * 0.78);
+  // cachet de cire
+  const sealX = w / 2, sealY = h * 0.55; const rg = g.createRadialGradient(sealX - 20, sealY - 20, 10, sealX, sealY, 80);
+  rg.addColorStop(0, '#c2473a'); rg.addColorStop(1, '#6e1c14'); g.fillStyle = rg; g.beginPath(); g.arc(sealX, sealY, 70, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,220,200,.35)'; g.font = "700 64px Georgia, serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('@', sealX, sealY + 4);
+  const tex = texture(c); tex.flipY = true;
+  const paper = new THREE.MeshStandardMaterial({ color: '#e3d6b9', roughness: 0.85 });
+  const env = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.75, 0.02), [paper, paper, paper, paper, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }), paper]);
+  const g2 = new THREE.Group(); env.position.y = 0.375; env.rotation.x = -0.22; env.rotation.z = 0.05; g2.add(env); g2.name = 'Envelope';
+  return g2;
+}
+
+// ---------- Plante en pot (au sol) ----------
+export function buildPlant() {
+  const plant = new THREE.Group(); plant.name = 'Plant';
+  const terra = new THREE.MeshStandardMaterial({ color: '#9a5b3a', roughness: 0.85 });
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.46, 1.0, 32), terra); pot.position.y = 0.5;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.14, 32), terra); rim.position.y = 1.0;
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.04, 24), new THREE.MeshStandardMaterial({ color: '#2b1d12', roughness: 1 })); soil.position.y = 1.04;
+  plant.add(pot, rim, soil);
+  // feuilles : ellipses aplaties, réparties en couronne et inclinées vers l'extérieur
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#3f6b3a', roughness: 0.6, side: THREE.DoubleSide });
+  const leafGeo = new THREE.SphereGeometry(1, 16, 8); leafGeo.scale(0.22, 0.9, 0.04); leafGeo.translate(0, 0.85, 0);
+  let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 16; i++) {
+    const leaf = new THREE.Mesh(leafGeo, leafMat.clone()); leaf.material.color.offsetHSL(0, 0, (rnd() - 0.5) * 0.12);
+    const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, lean = 0.35 + rnd() * 0.55;
+    leaf.position.set(Math.cos(a) * 0.12, 1.02, Math.sin(a) * 0.12);
+    leaf.rotation.set(0, -a + Math.PI / 2, 0); leaf.rotateX(lean); leaf.scale.setScalar(0.8 + rnd() * 0.6);
+    plant.add(leaf);
+  }
+  plant.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+  return plant;
 }
 
 // ---------- Plaque en laiton gravée (nom + métier) ----------

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Book } from './book.js';
 import { Box } from './box.js';
 import { tween, wrap, canvas, texture } from './util.js';
-import { walnutTexture, woodMaterial, buildRoom, buildLamp, buildDust, buildPlaque } from './decor.js';
+import { walnutTexture, woodMaterial, buildRoom, buildLamp, buildDust, buildPlaque, buildFrame, buildEnvelope, buildPlant } from './decor.js';
 import content from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -20,6 +20,8 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 1
 // pour que les titres restent lisibles hors du faisceau.
 const hemi = new THREE.HemisphereLight('#ffe7c4', '#2e2118', 1.15), fill = new THREE.DirectionalLight('#e6dcff', 0.8);
 fill.position.set(-6, 6, 14); hemi.layers.enableAll(); fill.layers.enableAll(); scene.add(hemi, fill);
+// Lumière de lecture : n'éclaire que le calque 1 (livre ouvert, tirage), pas la pièce tamisée derrière.
+const reading = new THREE.DirectionalLight('#fff3df', 1.9); reading.position.set(3, 8, 20); reading.layers.set(1); scene.add(reading);
 
 const shelf = (await new GLTFLoader().loadAsync('./shelf.glb')).scene;
 scene.add(shelf);
@@ -109,6 +111,16 @@ const lamp = buildLamp(scene, new THREE.Vector3(box3.max.x + 1.5, box3.min.y, 2.
 // Plaque en laiton à ton nom, sur la face plate du bandeau du haut (y 9.62..9.90, façade z = 0.847).
 const plaque = buildPlaque(content.owner); plaque.position.set(center.x, 9.76, 0.847 + 0.012); scene.add(plaque);
 const dust = buildDust(scene, new THREE.Box3(new THREE.Vector3(box3.min.x, box3.min.y + 0.5, 0.9), new THREE.Vector3(box3.max.x + 2, box3.max.y, 3.2)));
+// Objets : cadre photo (ouvre « À propos »), enveloppe (fiche de contact), plante au sol à gauche.
+{ const about = items.find(it => content.about.includes(it.api.data)), slotA = node('Slot_About');
+  const frame = await buildFrame(content.owner?.photo);
+  place(frame, 'frame', about, new THREE.Vector3(left(slotA) + 1.35, slotA.position.y, 0.35)).obj.rotation.y = -0.18;
+  if (content.contact) {
+    const slotB = node('Slot_Books'), env = buildEnvelope(content.contact.label ?? 'Contact');
+    place(env, 'contact', content.contact, new THREE.Vector3(left(slotB) + slotB.userData.width - 1.1, slotB.position.y, 0.45)).obj.rotation.y = -0.12;
+  }
+  const plant = buildPlant(); plant.position.set(box3.min.x - 1.4, box3.min.y, 1.3); scene.add(plant);
+}
 // Tout ce qui est à l'étagère ou posé dessus projette et reçoit des ombres.
 for (const root of [shelf, ...items.map(it => it.obj)]) root.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
 const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
@@ -227,6 +239,12 @@ function hideCard() { $('card').classList.remove('on'); cardAnchor = null; }
 function placeCard() {
   if (!cardAnchor) return;
   const el = $('card'), wide = sideBySide();
+  if (cardAnchor === 'center') {
+    el.style.width = Math.min(380, innerWidth - 32) + 'px';
+    el.style.left = (innerWidth - el.offsetWidth) / 2 + 'px';
+    el.style.top = Math.max(TOP, (innerHeight - el.offsetHeight) / 2) + 'px';
+    return;
+  }
   el.style.width = wide ? cardWidth() + 'px' : '';
   // Ancre : milieu du bord droit du tirage (paysage) ou son bord bas (portrait).
   const v = cardAnchor.localToWorld(new THREE.Vector3(wide ? PRINT.w / 2 : 0, wide ? PRINT.h / 2 : -0.06, 0)).project(cam);
@@ -319,13 +337,18 @@ function placeRowArrows() {
 $('rowPrev').onclick = () => scrollBoxes(-1);
 $('rowNext').onclick = () => scrollBoxes(1);
 function act(it, x) {
-  if (mode === 'shelf' && (it?.kind === 'book' || it?.kind === 'box')) hintShown = true; // l'indice a servi
+  if (mode === 'shelf' && it && it.kind !== 'doors') hintShown = true; // l'indice a servi
   if (mode === 'shelf' && it?.kind === 'book') return openBook(it);
+  if (mode === 'shelf' && it?.kind === 'frame') return openBook(it.api); // le cadre ouvre le livre « À propos »
+  if (mode === 'shelf' && it?.kind === 'contact') return openContact(it.api);
   if (mode === 'shelf' && it?.kind === 'box') return openBox(it);
   if (mode === 'shelf' && it?.kind === 'doors') return rattle();
   if (mode === 'book' && x != null) return turn(x > innerWidth / 2 ? 1 : -1);
 }
-const closeAll = () => mode === 'book' && !paging ? closeBook() : mode === 'box' ? closeBox() : null;
+// Enveloppe : la fiche de contact s'affiche au centre, l'étagère floutée derrière.
+function openContact(c) { showCard(c, 'center'); $('bg').classList.add('blur'); mode = 'contact'; ui(false, true); }
+function closeContact() { hideCard(); $('bg').classList.remove('blur'); ui(false, false); mode = 'shelf'; }
+const closeAll = () => mode === 'book' && !paging ? closeBook() : mode === 'box' ? closeBox() : mode === 'contact' ? closeContact() : null;
 $('close').onclick = closeAll;
 $('next').onclick = () => turn(1);
 $('prev').onclick = () => turn(-1);
