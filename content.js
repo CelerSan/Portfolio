@@ -36,10 +36,20 @@ export default {
   // MODÈLE (même format que les gros projets ci-dessous) :
   //   { title: 'Titre', subtitle: 'Sous-titre', color: '#2f3b2c', pages: ['Texte de la page', { title: 'Titre', text: '…', image: 'img/x.png' }] },
   about: [
-    { title: 'À propos', subtitle: 'Moi & ce portfolio', color: '#2f3b2c', scale: 0.95,
+    { title: 'À propos', subtitle: 'Alfis', color: '#2f3b2c', scale: 0.95, cover: 'img/profil.jpg',
       pages: [
-        { title: 'Qui suis-je ?', text: lorem },
-        { title: 'Ce portfolio', text: 'Étagère, livres et capsules faits dans Blender, animés avec three.js.' },
+        { title: 'Qui suis-je ?', image: 'img/profil.jpg',
+          text: 'Alfis, étudiant en IDA. Je code surtout ce dont j\'ai besoin au quotidien : des outils qui tournent en local, sans dépendre du cloud.' },
+        { title: 'Ce qui me motive', text: 'Les modèles de langage et la synthèse vocale auto-hébergés, l\'automatisation, les mods de jeux et la 3D. J\'aime aller du prototype jusqu\'à un outil propre, documenté et facile à installer (Docker, make).' },
+        { title: 'Ce portfolio', text: 'Étagère, livres et capsules modélisés dans Blender, animés avec three.js. Aucun framework, aucune compilation : HTML et modules JavaScript.' },
+      ] },
+    { title: 'Compétences', subtitle: 'Ma boîte à outils', color: '#3e4a5a', scale: 0.9,
+      pages: [
+        { title: 'Langages', text: 'Python · Java · JavaScript / TypeScript · HTML / CSS · Shell' },
+        { title: 'Web & back-end', text: 'FastAPI · React · API REST · extensions Chrome (Manifest V3) · three.js' },
+        { title: '3D', text: 'Blender : modélisation low-poly, matériaux, export glTF pour le web (tout le décor de ce portfolio).' },
+        { title: 'Outils', text: 'Git & GitHub · Docker / Compose · Make · Gradle · Linux' },
+        { title: 'IA locale', text: 'llama.cpp, Ollama, LM Studio, vLLM, protocole MCP, Whisper, Piper / Kokoro pour la voix, rédaction de prompts système.' },
       ] },
   ],
 
@@ -55,18 +65,33 @@ export default {
   //       'Une page avec seulement du texte',
   //       { title: 'Titre de page', text: 'Texte', image: 'img/capture.png' },
   //     ] },
+  // Les images shot(...) sont des bouche-trous : remplace-les par tes captures (ex. 'img/llamatch.png').
   books: [
-    { title: 'Gros projet 1', subtitle: 'Sous-titre', summary: 'Résumé', color: '#4a1620',
+    { title: 'Llamatch', subtitle: 'Chat IA auto-hébergé · 2026', color: '#4a1620',
+      summary: 'Une interface de chat pour modèles de langage, locale d\'abord : tout tourne chez toi, sans télémétrie.',
       pages: [
-        { title: 'Contexte', text: lorem },
-        { title: 'Aperçu', image: shot('Projet 1', 210), text: lorem },
-        { title: 'Technique', text: lorem },
-        { title: 'Résultat', image: shot('Résultat', 30) },
+        { title: 'Contexte', text: 'Llamatch est une interface de chat self-hosted : les données restent sur la machine et tout fonctionne hors ligne une fois installé. Elle se branche sur des modèles locaux (llama.cpp, Ollama, LM Studio, vLLM) ou sur des API cloud (compatibles OpenAI, Anthropic, Gemini).' },
+        { title: 'Aperçu', image: shot('Llamatch', 350), text: 'Conversations en arbre : régénérer, modifier une question, parcourir les variantes, dupliquer une branche.' },
+        { title: 'Fonctionnalités', text: 'Markdown, code coloré, LaTeX, raisonnement repliable, streaming. Fichiers : images, PDF, Word, PowerPoint, audio transcrit avec Whisper, vidéo. Outils intégrés et serveurs MCP avec mode d\'approbation. Lecture à voix haute. Multi-utilisateur avec clés API chiffrées. Quatre langues.' },
+        { title: 'Technique', text: 'Back-end Python, front-end TypeScript, le tout livré en Docker : git, make et Docker suffisent (make prod-up). HTTPS avec certificat auto-signé, code d\'installation pour créer l\'administrateur, tests de bout en bout.' },
+        { title: 'Et ensuite', text: 'Fait : chat, modèles, fichiers, comptes, outils et MCP. À venir : artefacts, espaces de travail, RAG, puis agents.' },
       ] },
-    { title: 'Gros projet 2', color: '#1d3557', scale: 1.04,
-      pages: [{ title: 'Contexte', text: lorem }, { title: 'Aperçu', image: shot('Projet 2', 160) }] },
-    { title: 'Gros projet 3', color: '#6b4f1d', scale: 0.92,
-      pages: [{ title: 'Contexte', text: lorem }, { title: 'Aperçu', image: shot('Projet 3', 280) }] },
+    { title: 'FoldPlayer', subtitle: 'Mod Minecraft · 2026', color: '#1d3557', scale: 1.04,
+      summary: 'Écouter ses propres dossiers de musique dans Minecraft.',
+      pages: [
+        { title: 'L\'idée', text: 'Un mod NeoForge pour Minecraft 1.21.1 : on « presse » ses dossiers de musique sur des disquettes, on les joue dans un FoldPlayer, on le pilote avec une télécommande ou on écoute au casque.' },
+        { title: 'Aperçu', image: shot('FoldPlayer', 210) },
+        { title: 'Playlists', text: 'Une playlist = un dossier audio. Trois façons d\'en ajouter : le dossier foldplayer/ du jeu, le bouton « Parcourir… » du Presseur (zenity / kdialog sous Linux), ou un fichier folders.json.' },
+        { title: 'Technique', text: 'Java, Gradle, NeoForge. Décodage MP3 avec JLayer et FLAC avec jFLAC. Licence MIT.' },
+      ] },
+    { title: 'AnimeR', subtitle: 'Téléchargeur en ligne de commande · 2026', color: '#6b4f1d', scale: 0.92,
+      summary: 'Recherche et téléchargement automatisés d\'épisodes et de scans.',
+      pages: [
+        { title: 'Contexte', text: 'Un outil en ligne de commande qui cherche dans un catalogue d\'anime, de films et de scans, puis télécharge les épisodes ou les chapitres choisis.' },
+        { title: 'Aperçu', image: shot('AnimeR', 30) },
+        { title: 'Fonctionnalités', text: 'Recherche interactive, choix fin des saisons, langues et épisodes, scans convertis en PDF, mode batch depuis un fichier texte, configuration JSON (dossiers, threads, délais).' },
+        { title: 'Technique', text: 'Python : requests, BeautifulSoup, yt-dlp (plusieurs lecteurs vidéo), img2pdf, interface avec rich, routage Tor via PySocks. Une version web est en bêta.' },
+      ] },
   ],
 
   // ── Petits projets : capsules (rangée défilante, autant que tu veux) ───────────────────
@@ -79,18 +104,25 @@ export default {
   //     tags: ['React', 'Node'],
   //     links: { 'Voir le projet': 'https://…', 'Code source': 'https://github.com/…' } },
   boxes: [
-    { name: 'Petit projet A', info: '2025 · Web', color: '#2e5a5f', image: shot('Capture A', 190),
-      text: lorem, tags: ['three.js', 'Blender'], links: { 'Voir le projet': '#' } },
-    { name: 'Petit projet B', info: '2024 · Appli', color: '#7a3b2e', image: shot('Capture B', 15),
-      text: lorem, tags: ['React'], links: { 'Code source': '#' } },
-    { name: 'Petit projet C', info: '2024 · Jeu', color: '#4b4f2a', image: shot('Capture C', 70),
-      text: lorem, tags: ['Godot'] },
+    { name: 'PiperFastAPI', info: '2026 · API', color: '#2e5a5f', image: shot('PiperFastAPI', 190),
+      text: 'Serveur de synthèse vocale Piper exposé en API FastAPI : gestion des voix, phonémiseur, file d\'attente de synthèse, conversion audio avec ffmpeg et petite page web de test. Livré en Docker.',
+      tags: ['Python', 'FastAPI', 'Docker'], links: { 'Code source': 'https://github.com/CelerSan/PiperFastAPI' } },
+    { name: 'OpenCompaTTS', info: '2026 · Extension Chrome', color: '#7a3b2e', image: shot('OpenCompaTTS', 15),
+      text: 'Extension Chrome qui lit à voix haute le texte sélectionné (menu clic droit ou Alt+T), en appelant un serveur de synthèse vocale local.',
+      tags: ['JavaScript', 'Manifest V3'], links: { 'Code source': 'https://github.com/CelerSan/TTS' } },
+    { name: 'LLM-Packages', info: '2026 · Prompts', color: '#4b4f2a', image: shot('LLM-Packages', 70),
+      text: 'Ma collection de prompts système pour modèles de langage, dont un « méta-prompt » qui aide à écrire d\'autres prompts.',
+      tags: ['LLM', 'Prompt engineering'], links: { 'Voir le dépôt': 'https://github.com/CelerSan/LLM-Packages' } },
+    { name: 'Portfolio 3D', info: '2026 · Web', color: '#5a3e5f', image: shot('Portfolio 3D', 300),
+      text: 'Ce portfolio : une pièce low-poly modélisée dans Blender, avec étagère, livres, capsules et un terminal fonctionnel, animée avec three.js.',
+      tags: ['three.js', 'Blender', 'JavaScript'], links: { 'Code source': 'https://github.com/CelerSan/Portfolio' } },
   ],
 
   // ── Lettre (rangée du haut) : fiche de contact ─────────────────────────────────────────
   contact: {
     title: 'Me contacter', subtitle: 'Réponse sous 48 h', text: 'Une idée, une mission, une question ? Écris-moi.',
-    links: { 'ton.email@exemple.fr': 'mailto:ton.email@exemple.fr', 'LinkedIn': '#', 'Télécharger mon CV': '#' },
+    links: { 'editorx1976@gmail.com': 'mailto:editorx1976@gmail.com', 'GitHub': 'https://github.com/CelerSan',
+             'LinkedIn': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'Télécharger mon CV': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
   },
 
   // ── Terminal du PC (sur le bureau) ──────────────────────────────────────────────────────
@@ -101,14 +133,15 @@ export default {
   //   nom: 'https://…',                                        → ouvre ce lien
   //   nom: { desc: 'texte dans help', out: 'réponse', url: 'https://…', alias: 'autre-nom' },
   pc: {
-    prompt: 'toi@portfolio:~$',
+    prompt: 'alfis@portfolio:~$',
     boot: ['whoami', 'help'],           // tapées toutes seules à l'ouverture
     commands: {
-      whoami: { desc: 'qui je suis', out: 'Ton Nom — ton métier en une ligne.' },
-      competences: { desc: 'ce que je sais faire', out: 'three.js  Blender  React  Godot', alias: 'skills' },
-      dispo: { desc: 'mes disponibilités', out: 'Ouvert aux missions et aux collaborations.' },
-      github: { desc: 'ouvre mon GitHub', url: '#' },
-      cv: { desc: 'ouvre mon CV', url: '#' },
+      whoami: { desc: 'qui je suis', out: 'Alfis — étudiant en IDA, IA locale, outils et 3D.' },
+      competences: { desc: 'ce que je sais faire', alias: 'skills',
+        out: ['Python  Java  JavaScript/TypeScript', 'FastAPI  React  three.js  Docker', 'Blender  Git  Linux'] },
+      dispo: { desc: 'mes disponibilités', out: 'Ouvert aux stages, aux projets et aux collaborations.' },
+      github: { desc: 'ouvre mon GitHub', url: 'https://github.com/CelerSan' },
+      cv: { desc: 'ouvre mon CV', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     },
   },
 
