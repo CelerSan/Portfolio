@@ -4,9 +4,11 @@ import { Book } from './book.js';
 import { Box } from './box.js';
 import { tween, wrap, canvas, texture } from './util.js';
 import { PAL, shelfMaterial, buildRoom, buildLamp, buildVase, buildBookStack, buildTrailingPlant, buildEnvelope, buildDesk } from './decor.js';
-import content from './content.js';
+import rawContent from './content.js';
+import { normalize } from './format.js';
 
 const $ = id => document.getElementById(id);
+const content = normalize(rawContent); // formats courts de content.js -> format complet (voir format.js)
 await Promise.all(['48px Caveat', '700 48px Caveat', '48px "Special Elite"'].map(f => document.fonts.load(f).catch(() => {})));
 
 // Deux canvas : l'arrière-plan (flouté en CSS pendant un focus) et l'objet au premier plan (calque 1).
@@ -409,7 +411,7 @@ function screenRectPx() {
 function placePc() {
   const el = $('pc'); if (!el.classList.contains('on')) return;
   const r = screenRectPx();
-  Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(isWide() ? 10 : 12, r.h / 19) + 'px' });
+  Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(isWide() ? 9 : 11, r.h / 26) + 'px' });
 }
 // Terminal : quelques commandes se tapent seules à l'ouverture (pc.boot), puis le visiteur tape les siennes.
 // Commandes intégrées : help, projets, ouvrir, contact, clear, exit ; les autres viennent de content.pc.commands.
@@ -470,7 +472,8 @@ function runCommand(c, input, print) {
   if (key === 'clear') return $('pc').querySelector('.out').replaceChildren();
   if (key === 'exit') return closePc();
   for (const o of [].concat(cmd.out ?? [])) print(o, 'res');
-  if (cmd.url && cmd.url !== '#') window.open(cmd.url, '_blank', 'noopener');
+  if (cmd.url === '#') print('(lien pas encore renseigné dans content.js)', 'dim');
+  else if (cmd.url) window.open(cmd.url, '_blank', 'noopener');
 }
 async function typePc(c) {
   const el = $('pc'), out = el.querySelector('.out'), my = ++pcTyping, prompt = (c.prompt ?? '$') + ' ';
