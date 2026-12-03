@@ -134,6 +134,12 @@ if (content.contact) {
 }
 const desk = buildDesk(), deskSize = desk.userData.size;
 desk.position.set(box3.min.x - 0.7 - deskSize.w / 2, box3.min.y, box3.min.z + deskSize.d / 2); scene.add(desk);
+// Le PC est cliquable (écran, clavier, tour) : seul l'écran avance au survol.
+if (content.pc) {
+  const mon = desk.getObjectByName('Monitor'), pc = { obj: mon, kind: 'pc', api: content.pc, home: mon.position.clone(), lift: 0 };
+  for (const n of ['Monitor', 'Keyboard', 'Tower']) desk.getObjectByName(n).traverse(o => o.userData.item = pc);
+  items.push(pc);
+}
 // Cadre de la caméra en paysage : étagère + bureau (en portrait, l'étagère seule).
 const wideBox = box3.clone().expandByObject(desk), wideSize = wideBox.getSize(new THREE.Vector3()), wideCenter = wideBox.getCenter(new THREE.Vector3());
 // Tout ce qui est à l'étagère ou posé dessus projette et reçoit des ombres.
@@ -141,7 +147,7 @@ for (const root of [shelf, ...items.map(it => it.obj)]) root.traverse(n => { if 
 const fitDist = (w, h) => Math.max(h / 2 / TAN, w / 2 / (TAN * cam.aspect));
 // Position de repos de la caméra (recalculée au redimensionnement) ; l'intro part d'ailleurs et y arrive.
 const rest = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-let introRunning = false;
+let introRunning = false, camHeld = false; // camHeld : la caméra est ailleurs (zoom sur l'écran du PC)
 function resize() {
   for (const r of [bgR, fgR]) { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
@@ -149,7 +155,7 @@ function resize() {
   // +1 en hauteur : les objets posés sur le dessus restent dans le cadre
   const wide = cam.aspect > 1.15, cx = wide ? wideCenter.x : center.x, w = wide ? wideSize.x + 1.5 : size.x;
   rest.pos.set(cx, center.y + 1.3, size.z / 2 + fitDist(w, size.y + 1) * 1.12); rest.look.set(cx, center.y + 0.1, center.z);
-  if (!introRunning) { cam.position.copy(rest.pos); cam.lookAt(rest.look); }
+  if (!introRunning && !camHeld) { cam.position.copy(rest.pos); cam.lookAt(rest.look); }
 }
 addEventListener('resize', resize); resize();
 
@@ -353,10 +359,54 @@ function placeRowArrows() {
 }
 $('rowPrev').onclick = () => scrollBoxes(-1);
 $('rowNext').onclick = () => scrollBoxes(1);
+// ---- PC : la caméra s'approche de l'écran, qui affiche un terminal (content.pc) par-dessus le rendu 3D.
+const screenMesh = desk.getObjectByName('Screen');
+function screenRectPx() {
+  const { w, h } = screenMesh.userData.size, pts = [[-w / 2, h / 2], [w / 2, -h / 2]].map(([x, y]) => screenMesh.localToWorld(new THREE.Vector3(x, y, 0)).project(cam));
+  return { x: (pts[0].x + 1) / 2 * innerWidth, y: (1 - pts[0].y) / 2 * innerHeight, w: (pts[1].x - pts[0].x) / 2 * innerWidth, h: (pts[0].y - pts[1].y) / 2 * innerHeight };
+}
+function placePc() {
+  const el = $('pc'); if (!el.classList.contains('on')) return;
+  const r = screenRectPx();
+  Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', fontSize: Math.max(10, r.h / 19) + 'px' });
+}
+let pcFrom = null, pcTyping = 0;
+async function typePc(c) {
+  const out = $('pc').querySelector('.out'), my = ++pcTyping; out.replaceChildren();
+  const line = (cls, txt = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; out.append(d); return d; };
+  const pause = ms => new Promise(r => setTimeout(r, reduceMotion ? 0 : ms));
+  for (const l of c.lines ?? []) {
+    const p = line('cmd'); p.dataset.prompt = (c.prompt ?? '$') + ' ';
+    for (const ch of l.cmd) { if (my !== pcTyping) return; p.textContent += ch; await pause(35); }
+    await pause(180); if (l.out) for (const o of [].concat(l.out)) line('res', o);
+    await pause(250);
+  }
+  if (my !== pcTyping) return;
+  const links = line('links');
+  for (const l of c.links ?? []) { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '[' + l.label + ']'; links.append(a, ' '); }
+  line('cmd caret').dataset.prompt = (c.prompt ?? '$') + ' ';
+}
+async function openPc(c) {
+  mode = 'busy'; camHeld = true; hintShown = true;
+  const { w, h } = screenMesh.userData.size, n = new THREE.Vector3(0, 0, 1).transformDirection(screenMesh.matrixWorld);
+  const ctr = screenMesh.getWorldPosition(new THREE.Vector3()), d = fitDist(w * 1.35, h * 1.8);
+  const p0 = cam.position.clone(), p1 = ctr.clone().addScaledVector(n, d), l0 = rest.look.clone(), look = new THREE.Vector3();
+  pcFrom = { p0, l0 };
+  await tween(1100, t => { cam.position.lerpVectors(p0, p1, t); cam.lookAt(look.lerpVectors(l0, ctr, t)); });
+  $('pc').classList.add('on'); placePc(); typePc(c);
+  mode = 'pc'; ui(false, true);
+}
+async function closePc() {
+  mode = 'busy'; ui(false, false); pcTyping++; $('pc').classList.remove('on');
+  const p0 = cam.position.clone(), l0 = screenMesh.getWorldPosition(new THREE.Vector3()), look = new THREE.Vector3();
+  await tween(900, t => { cam.position.lerpVectors(p0, rest.pos, t); cam.lookAt(look.lerpVectors(l0, rest.look, t)); });
+  camHeld = false; cam.position.copy(rest.pos); cam.lookAt(rest.look); mode = 'shelf';
+}
 function act(it, x) {
   if (mode === 'shelf' && it && it.kind !== 'doors') hintShown = true; // l'indice a servi
   if (mode === 'shelf' && it?.kind === 'book') return openBook(it);
   if (mode === 'shelf' && it?.kind === 'contact') return openContact(it.api);
+  if (mode === 'shelf' && it?.kind === 'pc') return openPc(it.api);
   if (mode === 'shelf' && it?.kind === 'box') return openBox(it);
   if (mode === 'shelf' && it?.kind === 'doors') return rattle();
   if (mode === 'book' && x != null) return turn(x > innerWidth / 2 ? 1 : -1);
@@ -364,7 +414,7 @@ function act(it, x) {
 // Enveloppe : la fiche de contact s'affiche au centre, l'étagère floutée derrière.
 function openContact(c) { showCard(c, 'center'); $('bg').classList.add('blur'); mode = 'contact'; ui(false, true); }
 function closeContact() { hideCard(); $('bg').classList.remove('blur'); ui(false, false); mode = 'shelf'; }
-const closeAll = () => mode === 'book' && !paging ? closeBook() : mode === 'box' ? closeBox() : mode === 'contact' ? closeContact() : null;
+const closeAll = () => mode === 'book' && !paging ? closeBook() : mode === 'box' ? closeBox() : mode === 'contact' ? closeContact() : mode === 'pc' ? closePc() : null;
 $('close').onclick = closeAll;
 $('next').onclick = () => turn(1);
 $('prev').onclick = () => turn(-1);
@@ -386,7 +436,7 @@ function renderLoop() {
         if (it.kind === 'book') it.obj.rotation.x = it.lift * 0.75;
       }
     }
-    placeCard(); placeRowArrows(); placeHint();
+    placeCard(); placeRowArrows(); placeHint(); placePc();
     cam.layers.set(0); bgR.render(scene, cam);
     cam.layers.set(1); fgR.render(scene, cam);
   });

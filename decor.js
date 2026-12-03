@@ -170,22 +170,23 @@ export function buildDesk() {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) desk.add(box(0.14, H - T, 0.14, metal, sx * (W / 2 - 0.25), (H - T) / 2, sz * (D / 2 - 0.2)));
   for (const sx of [-1, 1]) desk.add(box(0.1, 0.1, D - 0.4, metal, sx * (W / 2 - 0.25), 0.35, 0)); // barres basses
   // écran sur pied
-  const mon = new THREE.Group();
+  const mon = new THREE.Group(); mon.name = 'Monitor';
   mon.add(box(0.9, 0.06, 0.55, metal, 0, 0.03, 0), box(0.12, 0.9, 0.12, metal, 0, 0.5, -0.12));
   const scr = new THREE.Group(); scr.position.set(0, 1.55, -0.05); scr.rotation.x = -0.06;
   scr.add(box(2.7, 1.6, 0.1, metal));
   const face = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 1.46), new THREE.MeshBasicMaterial({ map: screenTexture() }));
+  face.name = 'Screen'; face.userData.size = { w: 2.56, h: 1.46 };
   face.position.z = 0.051; scr.add(face); mon.add(scr);
   mon.position.set(-0.2, H, -0.45); desk.add(mon);
   // clavier, souris, tasse, carnet
-  const kb = box(1.9, 0.07, 0.62, flat(PAL.white), -0.2, H + 0.035, 0.55); kb.rotation.y = 0.03;
+  const kb = box(1.9, 0.07, 0.62, flat(PAL.white), -0.2, H + 0.035, 0.55); kb.rotation.y = 0.03; kb.name = 'Keyboard';
   const keys = box(1.75, 0.02, 0.5, flat(PAL.stone), 0, 0.045, 0); kb.add(keys);
   const mouse = box(0.2, 0.08, 0.32, flat(PAL.white), 1.15, H + 0.04, 0.6);
   const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.36, 7), flat('#7d927b')); mug.position.set(1.9, H + 0.18, -0.2);
   const note = box(0.8, 0.06, 1.0, flat(PAL.paper), -1.95, H + 0.03, 0.35); note.rotation.y = 0.18;
   desk.add(kb, mouse, mug, note);
   // unité centrale sous le plateau, à droite
-  const tower = box(0.85, 1.9, 1.8, dark, 1.75, 0.95, -0.15);
+  const tower = box(0.85, 1.9, 1.8, dark, 1.75, 0.95, -0.15); tower.name = 'Tower';
   tower.add(box(0.04, 1.4, 0.04, flat('#9cbf8a', { emissive: '#9cbf8a', emissiveIntensity: 0.6 }), 0, 0, 0.91)); // liseré lumineux
   desk.add(tower);
   // chaise de bureau, tournée vers l'écran, un peu de biais

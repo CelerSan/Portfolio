@@ -12,6 +12,17 @@ export default {
     title: 'Me contacter', subtitle: 'Réponse sous 48 h', text: 'Une idée, une mission, une question ? Écris-moi.',
     links: [{ label: 'ton.email@exemple.fr', url: 'mailto:ton.email@exemple.fr' }, { label: 'LinkedIn', url: '#' }, { label: 'Télécharger mon CV', url: '#' }],
   },
+  // PC sur le bureau : un clic zoome sur l'écran, qui tape ces commandes puis affiche les liens.
+  pc: {
+    prompt: 'toi@portfolio:~$',
+    lines: [
+      { cmd: 'whoami', out: 'Ton Nom — ton métier en une ligne.' },
+      { cmd: 'ls competences/', out: 'three.js  Blender  React  Godot' },
+      { cmd: 'cat dispo.txt', out: 'Ouvert aux missions et aux collaborations.' },
+      { cmd: 'open liens' },
+    ],
+    links: [{ label: 'GitHub', url: '#' }, { label: 'CV', url: '#' }, { label: 'Email', url: 'mailto:ton.email@exemple.fr' }],
+  },
   about: [
     { color: '#2f3b2c', scale: 0.95, front: { title: 'À propos', text: 'Moi & ce portfolio' }, spine: { title: 'À propos' }, back: {},
       pages: [{ title: 'Qui suis-je ?', text: lorem }, { title: 'Ce portfolio', text: 'Étagère, livres et capsules faits dans Blender, animés avec three.js.' }] },

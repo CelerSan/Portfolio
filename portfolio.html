@@ -47,6 +47,15 @@
   #door.open{pointer-events:none}
   #door.open .rail{opacity:0}
   #door.gone{display:none}
+  /* Écran du PC : terminal posé exactement sur la dalle 3D (même palette que la texture de l'écran) */
+  #pc{position:fixed;z-index:2;display:none;box-sizing:border-box;padding:.8em 1em;overflow-y:auto;background:#20252e;color:#d9d4c7;
+    font-family:'Courier New',ui-monospace,monospace;line-height:1.45}
+  #pc.on{display:block}
+  #pc .cmd::before{content:attr(data-prompt);color:#9cbf8a}
+  #pc .res{color:#c9a273;margin-bottom:.35em;white-space:pre-wrap}
+  #pc .links a{color:#7fa6c9}
+  #pc .caret::after{content:'▌';animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
   /* Indice manuscrit, disparaît à la première ouverture */
   #hint{position:fixed;z-index:2;font-family:Caveat,cursive;font-size:clamp(17px,2.6vw,26px);color:#fffaf0;text-shadow:0 1px 4px rgba(0,0,0,.7);
     pointer-events:none;opacity:0;transition:opacity .8s;transform:translateY(-50%) rotate(-4deg);white-space:nowrap}
@@ -59,6 +68,7 @@
 <button id="rowNext" class="ui row-arrow" aria-label="Petits projets suivants">▶</button>
 <div id="card" class="ui" role="dialog" aria-live="polite"><div class="float"></div></div>
 <div id="hint" aria-hidden="true"></div>
+<div id="pc" role="dialog" aria-label="Terminal"><div class="out"></div></div>
 <div id="door" role="button" tabindex="0" aria-label="Ouvrir la porte (glisser vers la gauche, ou Entrée)"><div class="panel"><div class="inset a"></div><div class="inset b"></div>
   <div class="handle"></div><div class="tag"><span class="typed"></span></div></div><div class="rail"></div></div>
 <script>
