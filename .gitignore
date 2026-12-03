@@ -4,3 +4,6 @@
 
 # Réglages locaux de Claude Code
 .claude/settings.local.json
+
+# Page par défaut de l’hébergeur (gardée en local)
+default_index.html
