@@ -4,9 +4,10 @@ const shot = (label, hue) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xm
 const lorem = 'Remplace ce texte par la description du projet : contexte, ce que tu as fait, les choix techniques et le résultat.';
 
 export default {
-  // Plaque en laiton en haut de l'étagère (et titre de l'intro).
-  owner: { name: 'Ton Nom', title: 'Ton métier' },
-  // Enveloppe posée sur l'étagère : ouvre cette fiche de contact.
+  // Couleurs : peinture de l'étagère (et de la porte d'entrée), mur de la pièce.
+  // Idées : vert sauge '#7d927b', gris bleuté '#8d979c', blanc cassé '#e9e6df', bleu nuit '#3e4a5a'.
+  theme: { paint: '#7d927b', wall: '#d9dcd6' },
+  // Lettre posée dans la case du haut : ouvre cette fiche de contact.
   contact: {
     title: 'Me contacter', subtitle: 'Réponse sous 48 h', text: 'Une idée, une mission, une question ? Écris-moi.',
     links: [{ label: 'ton.email@exemple.fr', url: 'mailto:ton.email@exemple.fr' }, { label: 'LinkedIn', url: '#' }, { label: 'Télécharger mon CV', url: '#' }],
