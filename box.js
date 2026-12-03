@@ -42,7 +42,7 @@ const LABEL = { w: 0.96, h: 0.285 * BASE_SCALE }; // taille de la face Box_Label
 const PULL = 0.6, RISE = 1.15;
 // Couvercle : plastique transparent net (pas de « transmission », qui floute ce qu'il y a derrière et coûte cher
 // sur mobile) + arêtes claires pour qu'on lise bien la forme de la boîte.
-const PLASTIC = 0.08, EDGE = 0.7;
+const PLASTIC = 0.08, EDGE = 0.3;
 function clearPlastic(mesh) {
   mesh.material = new THREE.MeshStandardMaterial({ name: 'Box_Plastic', color: '#eef5f7', roughness: 0.12, metalness: 0,
     transparent: true, opacity: PLASTIC, depthWrite: false }); // une seule face : pas de double voile
